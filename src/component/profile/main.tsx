@@ -7,9 +7,14 @@ import { IconMenu4, IconX } from "@tabler/icons-react";
 import UserImg from "@/assets/user.jpg";
 import CameraIcon from "@/assets/icons/camera";
 import { useDispatch, useSelector } from "react-redux";
+import { notifications } from "@mantine/notifications";
 import { authService, authStorage, driverService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
-import { logoutAuth, setNavigation } from "@/store/reducers/auth.reducer";
+import {
+  logoutAuth,
+  refreshSession,
+  setNavigation,
+} from "@/store/reducers/auth.reducer";
 import type { AppDispatch, RootState } from "@/store/store";
 const containerVariants = {
   hidden: {
@@ -82,14 +87,15 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [isReadOpen, setIsReadOpen] = useState(false);
   const [isDriverOpen, setIsDriverOpen] = useState(false); 
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  const [name, setName] = useState("Daniel Smith");
-  const [email, setEmail] = useState("danielsmith@gmail.com");
-  const [phone, setPhone] = useState("01234567890");
-  const [gender, setGender] = useState("Male");
-  const [location, setLocation] = useState("Lagos");
-  const [university, setUniversity] = useState("Babcock University");
-  const [studentId, setStudentId] = useState("2023123456");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [gender, setGender] = useState("");
+  const [location, setLocation] = useState("");
+  const [university, setUniversity] = useState("");
+  const [studentId, setStudentId] = useState("");
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -103,6 +109,9 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
     setEmail(session.email);
     setPhone(session.phone);
     setUniversity(session.university);
+    setGender(session.gender || "");
+    setLocation(session.location || "");
+    setStudentId(session.studentId || "");
   }, [session]);
 
   useEffect(() => {
@@ -126,8 +135,54 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
     navigate(ROUTES.LOGIN, { replace: true });
   };
 
+  const saveProfile = async () => {
+    if (isSavingProfile) return;
+    if (!token) return navigate(ROUTES.LOGIN, { replace: true });
+
+    const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
+    const lastName = lastNameParts.join(" ");
+    if (!firstName || !lastName || !phone.trim()) {
+      notifications.show({
+        color: "red",
+        message: "Enter your first name, last name and phone number.",
+      });
+      return;
+    }
+
+    setIsSavingProfile(true);
+    try {
+      const response = await authService.updateProfile(
+        {
+          firstName,
+          lastName,
+          phone: phone.trim(),
+          university: university.trim(),
+          gender,
+          location: location.trim(),
+          studentId: studentId.trim(),
+        },
+        token,
+      );
+      dispatch(refreshSession(response.data));
+      setIsEditing(false);
+      notifications.show({ color: "green", message: "Profile saved." });
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
   const handleDriverMode = async () => {
     if (!token) return navigate(ROUTES.LOGIN, { replace: true });
+    if (!session?.profileComplete) {
+      setIsEditing(true);
+      notifications.show({
+        color: "orange",
+        message: "Complete your name and phone number before Driver KYC.",
+      });
+      return;
+    }
 
     try {
       const status = await driverService.kyc.status(token);
@@ -139,10 +194,6 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
 
       const response = await authService.updateMode("driver", token);
       dispatch(setNavigation(response.data.navigation));
-      if (session?.phone) {
-        const driverLogin = await driverService.login(session.phone);
-        authStorage.setDriverToken(driverLogin.token);
-      }
       navigate(response.data.navigation.nextRoute || ROUTES.DRIVER);
     } catch (error) {
       notifyErrorOnce(error);
@@ -513,8 +564,10 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
             } else if (isDriverOpen) {
               setIsDriverOpen(false);
               setAnimKey(prev => prev + 1);
+            } else if (isEditing) {
+              void saveProfile();
             } else {
-              setIsEditing((prev) => !prev);
+              setIsEditing(true);
             }
           }}
         >
@@ -523,7 +576,9 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
               <IconX style={styles.iconx} />
             </Box>
           ) : (
-            <Box style={styles.nav2}>{isEditing ? "Save" : "Edit"}</Box>
+            <Box style={styles.nav2}>
+              {isEditing ? (isSavingProfile ? "Saving" : "Save") : "Edit"}
+            </Box>
           )}
         </Box>
       </motion.div>
@@ -561,8 +616,8 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
           </motion.div>
 
           <motion.div style={styles.titles} variants={itemVariants}>
-            <Text style={styles.title}>{name}</Text>
-            <Text style={styles.subtitle}>@danielsmith</Text>
+            <Text style={styles.title}>{name || "Complete your profile"}</Text>
+            <Text style={styles.subtitle}>@{email.split("@")[0] || "cruza"}</Text>
           </motion.div>
         </Box>
       )}
@@ -588,17 +643,9 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
 
                 <Box style={styles.row}>
                   <Text style={styles.label}>Email</Text>
-                  {isEditing ? (
-                    <input
-                      value={email}
-                      onChange={(e) => setEmail(e.currentTarget.value)}
-                      style={styles.input}
-                    />
-                  ) : (
-                    <Text style={{ ...styles.value, textTransform: "lowercase" }}>
-                      {email}
-                    </Text>
-                  )}
+                  <Text style={{ ...styles.value, textTransform: "lowercase" }}>
+                    {email}
+                  </Text>
                 </Box>
 
                 <Box style={styles.row}>

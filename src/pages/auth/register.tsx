@@ -55,10 +55,6 @@ interface RegisterProps {
 const Register: FC<RegisterProps> = ({ isVisible = true }) => {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [university, setUniversity] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -80,22 +76,9 @@ const Register: FC<RegisterProps> = ({ isVisible = true }) => {
       return;
     }
 
-    if (![firstName, lastName, phone, university].every((value) => value.trim())) {
-      notifications.show({ color: "red", message: "Complete all registration fields." });
-      return;
-    }
-
     setLoading(true);
     try {
-      const response = await authService.signup({
-        firstName,
-        lastName,
-        email,
-        password,
-        phone,
-        university,
-        role: "student",
-      });
+      const response = await authService.signup({ email, password });
       authStorage.setUserToken(response.data.token);
       dispatch(establishSession(response.data));
       navigate(response.data.navigation.nextRoute || ROUTES.HOME, { replace: true });
@@ -404,32 +387,10 @@ const Register: FC<RegisterProps> = ({ isVisible = true }) => {
           </motion.div>
 
           <form onSubmit={handleSubmit} style={styles.form}>
-            <motion.div style={styles.passwords} variants={itemVariants}>
-              <Box style={styles.password}>
-                <Text style={styles.label}>First name</Text>
-                <input value={firstName} onChange={(e) => setFirstName(e.target.value)} style={styles.value} required />
-              </Box>
-              <Box style={styles.password}>
-                <Text style={styles.label}>Last name</Text>
-                <input value={lastName} onChange={(e) => setLastName(e.target.value)} style={styles.value} required />
-              </Box>
-            </motion.div>
-
-            <motion.div style={styles.passwords} variants={itemVariants}>
-              <Box style={styles.password}>
-                <Text style={styles.label}>Phone</Text>
-                <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} style={styles.value} required />
-              </Box>
-              <Box style={styles.password}>
-                <Text style={styles.label}>University</Text>
-                <input value={university} onChange={(e) => setUniversity(e.target.value)} style={styles.value} required />
-              </Box>
-            </motion.div>
-
             <motion.div style={styles.input} variants={itemVariants}>
               <Text style={styles.label}>Email</Text>
               <input 
-                type="text" 
+                type="email"
                 value={email} 
                 onChange={(e) => setEmail(e.target.value)} 
                 style={styles.value} 

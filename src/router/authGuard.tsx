@@ -13,6 +13,7 @@ const AuthGuard = () => {
   const dispatch = useDispatch<AppDispatch>();
   const location = useLocation();
   const persistedToken = useSelector((state: RootState) => state.auth.token);
+  const session = useSelector((state: RootState) => state.auth.session);
   const navigation = useSelector((state: RootState) => state.auth.navigation);
   const token = persistedToken || authStorage.getUserToken();
   const [checking, setChecking] = useState(Boolean(token));
@@ -57,6 +58,9 @@ const AuthGuard = () => {
   if (!token) return <Navigate to={ROUTES.LOGIN} replace state={{ from: location }} />;
 
   const driverOnlyRoutes = [ROUTES.DRIVER, ROUTES.BOOKING];
+  if (driverOnlyRoutes.includes(location.pathname) && session && !session.profileComplete) {
+    return <Navigate to={ROUTES.HOME} replace />;
+  }
   if (
     driverOnlyRoutes.includes(location.pathname) &&
     navigation &&

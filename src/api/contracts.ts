@@ -17,6 +17,10 @@ export interface SessionUser {
   email: string;
   phone: string;
   university: string;
+  gender?: string;
+  location?: string;
+  studentId?: string;
+  profileComplete: boolean;
   role: string;
   activeMode: UserMode;
   fcmToken?: string | null;

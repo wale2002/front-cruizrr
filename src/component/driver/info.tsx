@@ -8,7 +8,7 @@ import ProfileImg from "@/assets/user.jpg";
 import BellIcon from "@/assets/icons/bell";
 import SparkIcon from "@/assets/icons/spark";
 import { useDispatch, useSelector } from "react-redux";
-import { authService, authStorage, driverService, trackingService, tripService } from "@/api/services";
+import { authService, driverService, trackingService, tripService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
 import { setNavigation } from "@/store/reducers/auth.reducer";
 import type { AppDispatch, RootState } from "@/store/store";
@@ -246,34 +246,28 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!token || !session?.phone) return;
+    if (!token) return;
 
     let active = true;
     let watchId: number | undefined;
-    let driverToken = authStorage.getDriverToken();
 
     const connectDriver = async () => {
-      if (!driverToken) {
-        const driverSession = await driverService.login(session.phone);
-        driverToken = driverSession.token;
-        authStorage.setDriverToken(driverToken);
-      }
       if (!active) return;
 
-      await driverService.setOnline(true, driverToken);
+      await driverService.setOnline(true, token);
       tripService
-        .driverCurrent(driverToken)
+        .driverCurrent(token)
         .then(({ trip }) => localStorage.setItem("cruizr.tripId", trip._id))
         .catch(() => undefined);
 
       watchId = navigator.geolocation?.watchPosition(
         ({ coords }) => {
           const location = { latitude: coords.latitude, longitude: coords.longitude };
-          tripService.updateLocation(location, driverToken as string).catch(() => undefined);
+          tripService.updateLocation(location, token).catch(() => undefined);
           const tripId = localStorage.getItem("cruizr.tripId");
           if (tripId) {
             trackingService
-              .update(tripId, location, driverToken as string)
+              .update(tripId, location, token)
               .catch(() => undefined);
           }
         },
@@ -286,10 +280,10 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
 
     return () => {
       active = false;
-      if (driverToken) driverService.setOnline(false, driverToken).catch(() => undefined);
+      driverService.setOnline(false, token).catch(() => undefined);
       if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
     };
-  }, [session?.phone, token]);
+  }, [token]);
 
   const switchToPassenger = async () => {
     if (!token) return;
@@ -318,7 +312,7 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
 
         <motion.div style={styles.titles} variants={itemVariants}>
           <Text style={styles.title}>{session ? `${session.firstName} ${session.lastName}` : "Driver"}</Text>
-          <Text style={styles.subtitle}>{session?.university || "Cruza"}</Text>
+          <Text style={styles.subtitle}>{session?.email || "Cruza"}</Text>
         </motion.div>
 
         <motion.div style={styles.spans} variants={topSpansVariants}>

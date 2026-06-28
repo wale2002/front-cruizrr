@@ -5,6 +5,7 @@ export const ENDPOINTS = {
     login: "/auth/login",
     google: "/auth/google",
     session: "/auth/session",
+    profile: "/auth/profile",
     mode: "/auth/mode",
     fcmToken: "/auth/save-fcm-token",
     sendOtp: "/auth/send-otp",
@@ -18,8 +19,6 @@ export const ENDPOINTS = {
     chooseBid: "/bookings/choose-bid",
   },
   driver: {
-    register: "/driver/register",
-    login: "/driver/login",
     kyc: {
       status: "/driver/kyc/status",
       start: "/driver/kyc/start",

@@ -56,6 +56,7 @@ interface OnboardingProps {
 const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
   const navigate = useNavigate();
   const token = useSelector((state: RootState) => state.auth.token);
+  const session = useSelector((state: RootState) => state.auth.session);
   const [animKey, setAnimKey] = useState(0);
   const [screen, setScreen] = useState<string>("checklist");
   const [direction, setDirection] = useState<number>(1);
@@ -110,7 +111,15 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !session) return;
+    if (!session.profileComplete) {
+      notifications.show({
+        color: "orange",
+        message: "Complete your name and phone number before Driver KYC.",
+      });
+      navigate(ROUTES.HOME, { replace: true });
+      return;
+    }
     driverService.kyc
       .status(token)
       .then(async ({ kyc }) => {
@@ -129,7 +138,7 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
         }
       })
       .catch(notifyErrorOnce);
-  }, [navigate, token]);
+  }, [navigate, session, token]);
 
   const hasUploadedOptional = regOptionalFile !== null;
 

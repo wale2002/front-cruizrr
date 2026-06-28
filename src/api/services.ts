@@ -28,33 +28,25 @@ const data = async <T>(request: Promise<{ data: T }>): Promise<T> =>
 
 export const AUTH_STORAGE_KEYS = {
   userToken: "cruizr.userToken",
-  driverToken: "cruizr.driverToken",
   adminToken: "cruizr.adminToken",
 } as const;
 
 export const authStorage = {
   getUserToken: () => localStorage.getItem(AUTH_STORAGE_KEYS.userToken),
-  getDriverToken: () => localStorage.getItem(AUTH_STORAGE_KEYS.driverToken),
   getAdminToken: () => localStorage.getItem(AUTH_STORAGE_KEYS.adminToken),
   setUserToken: (token: string) =>
     localStorage.setItem(AUTH_STORAGE_KEYS.userToken, token),
-  setDriverToken: (token: string) =>
-    localStorage.setItem(AUTH_STORAGE_KEYS.driverToken, token),
   setAdminToken: (token: string) =>
     localStorage.setItem(AUTH_STORAGE_KEYS.adminToken, token),
   clear: () => {
     Object.values(AUTH_STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+    localStorage.removeItem("cruizr.driverToken");
   },
 };
 
 export interface SignupPayload {
-  firstName: string;
-  lastName: string;
   email: string;
   password: string;
-  role: "student" | "driver";
-  phone: string;
-  university: string;
 }
 
 export interface LoginPayload {
@@ -68,15 +60,6 @@ export interface BookingPayload {
   pickupTime: string;
   luggageDescription?: string;
   luggageImageUrl?: string | null;
-}
-
-export interface DriverRegistrationPayload {
-  fullName: string;
-  phoneNumber: string;
-  vehicleType?: "car" | "bike" | "bus";
-  plateNumber: string;
-  vehicleModel: string;
-  licenseNumber: string;
 }
 
 export interface KycEnvelope {
@@ -96,14 +79,26 @@ export const authService = {
     data<AuthEnvelope>(http.post(ENDPOINTS.auth.login, payload)),
   google: (payload: {
     idToken: string;
-    role?: "student" | "driver";
-    phone?: string;
-    university?: string;
     fcmToken?: string;
   }) => data<AuthEnvelope>(http.post(ENDPOINTS.auth.google, payload)),
   session: (token: string) =>
     data<AuthEnvelope<{ user: SessionUser; navigation: NavigationDecision }>>(
       http.get(ENDPOINTS.auth.session, auth(token)),
+    ),
+  updateProfile: (
+    payload: {
+      firstName: string;
+      lastName: string;
+      phone: string;
+      university?: string;
+      gender?: string;
+      location?: string;
+      studentId?: string;
+    },
+    token: string,
+  ) =>
+    data<AuthEnvelope<{ user: SessionUser; navigation: NavigationDecision }>>(
+      http.put(ENDPOINTS.auth.profile, payload, auth(token)),
     ),
   updateMode: (mode: UserMode, token: string) =>
     data<AuthEnvelope<{ user?: SessionUser; navigation: NavigationDecision }>>(
@@ -147,12 +142,6 @@ export const bookingService = {
 };
 
 export const driverService = {
-  register: (payload: DriverRegistrationPayload) =>
-    data<Record<string, unknown>>(http.post(ENDPOINTS.driver.register, payload)),
-  login: (phoneNumber: string) =>
-    data<{ success: boolean; token: string; navigation: NavigationDecision }>(
-      http.post(ENDPOINTS.driver.login, { phoneNumber }),
-    ),
   kyc: {
     status: (token: string) =>
       data<KycEnvelope>(http.get(ENDPOINTS.driver.kyc.status, auth(token))),

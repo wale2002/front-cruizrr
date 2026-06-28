@@ -173,7 +173,7 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    const token = authStorage.getUserToken();
     if (!token) return;
     driverService
       .availableTrips(token)

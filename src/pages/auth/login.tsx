@@ -10,7 +10,7 @@ import { useNavigate } from "react-router-dom";
 
 import CenterImg1 from "@/assets/icon1.png";
 import GoogleIcon from "@/assets/icons/google";
-import { authService, authStorage, driverService } from "@/api/services";
+import { authService, authStorage } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
 import { establishSession } from "@/store/reducers/auth.reducer";
 import type { AppDispatch } from "@/store/store";
@@ -79,13 +79,6 @@ const Login: FC<LoginProps> = ({ isVisible = true }) => {
       const response = await authService.login({ email, password });
       authStorage.setUserToken(response.data.token);
       dispatch(establishSession(response.data));
-      if (
-        response.data.navigation.activeMode === "driver" &&
-        response.data.navigation.driverModeEnabled
-      ) {
-        const driverSession = await driverService.login(response.data.user.phone);
-        authStorage.setDriverToken(driverSession.token);
-      }
       navigate(response.data.navigation.nextRoute || ROUTES.HOME, { replace: true });
     } catch (error) {
       notifyErrorOnce(error);

@@ -68,7 +68,7 @@ const Main: FC<Props> = ({ isVisible = true }) => {
   const raf = useRef<number | null>(null);
 
   useEffect(() => {
-    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    const token = authStorage.getUserToken();
     const bookingId = localStorage.getItem("cruizr.bookingId");
     if (!token || !bookingId) return;
     driverService
@@ -80,7 +80,7 @@ const Main: FC<Props> = ({ isVisible = true }) => {
   }, []);
 
   const acceptBooking = async () => {
-    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    const token = authStorage.getUserToken();
     if (!token || !booking) return;
     try {
       const response = await driverService.acceptTrip(booking._id, token);
@@ -92,7 +92,7 @@ const Main: FC<Props> = ({ isVisible = true }) => {
   };
 
   const counterOffer = async (offeredFare: number) => {
-    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    const token = authStorage.getUserToken();
     if (!token || !booking) return;
     try {
       await driverService.counterOffer({ bookingId: booking._id, offeredFare }, token);
