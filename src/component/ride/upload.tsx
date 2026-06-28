@@ -53,7 +53,7 @@ const initialsVariants = {
 
 interface UploadProps {
   isVisible?: boolean;
-  onStateChange?: (isComplete: boolean) => void;
+  onStateChange?: (data: { isComplete: boolean; file: File | null }) => void;
 }
 
 const Upload: FC<UploadProps> = ({ isVisible = true, onStateChange }) => {
@@ -127,15 +127,16 @@ const Upload: FC<UploadProps> = ({ isVisible = true, onStateChange }) => {
     null,
     null,
   ]);
+  const [files, setFiles] = useState<(File | null)[]>([null, null, null, null]);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     if (onStateChange) {
       const hasAtLeastOneImage = images.some((img) => img !== null);
-      onStateChange(hasAtLeastOneImage);
+      onStateChange({ isComplete: hasAtLeastOneImage, file: files.find(Boolean) || null });
     }
-  }, [images, onStateChange]);
+  }, [files, images, onStateChange]);
 
   const handleImageChange = (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -150,6 +151,11 @@ const Upload: FC<UploadProps> = ({ isVisible = true, onStateChange }) => {
     setImages((previous) => {
       const updated = [...previous];
       updated[index] = imageUrl;
+      return updated;
+    });
+    setFiles((previous) => {
+      const updated = [...previous];
+      updated[index] = file;
       return updated;
     });
   };

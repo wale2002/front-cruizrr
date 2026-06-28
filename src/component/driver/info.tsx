@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Box, Text } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
@@ -7,6 +7,11 @@ import Logo from "@/assets/logo.svg?react";
 import ProfileImg from "@/assets/user.jpg";
 import BellIcon from "@/assets/icons/bell";
 import SparkIcon from "@/assets/icons/spark";
+import { useDispatch, useSelector } from "react-redux";
+import { authService, authStorage, driverService, trackingService, tripService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import { setNavigation } from "@/store/reducers/auth.reducer";
+import type { AppDispatch, RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {
@@ -56,6 +61,9 @@ interface InfoProps {
 }
 
 const Info: FC<InfoProps> = ({ isVisible = true }) => {
+  const dispatch = useDispatch<AppDispatch>();
+  const token = useSelector((state: RootState) => state.auth.token);
+  const session = useSelector((state: RootState) => state.auth.session);
   const styles = {
     container: {
       display: "flex",
@@ -237,10 +245,67 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
 
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (!token || !session?.phone) return;
+
+    let active = true;
+    let watchId: number | undefined;
+    let driverToken = authStorage.getDriverToken();
+
+    const connectDriver = async () => {
+      if (!driverToken) {
+        const driverSession = await driverService.login(session.phone);
+        driverToken = driverSession.token;
+        authStorage.setDriverToken(driverToken);
+      }
+      if (!active) return;
+
+      await driverService.setOnline(true, driverToken);
+      tripService
+        .driverCurrent(driverToken)
+        .then(({ trip }) => localStorage.setItem("cruizr.tripId", trip._id))
+        .catch(() => undefined);
+
+      watchId = navigator.geolocation?.watchPosition(
+        ({ coords }) => {
+          const location = { latitude: coords.latitude, longitude: coords.longitude };
+          tripService.updateLocation(location, driverToken as string).catch(() => undefined);
+          const tripId = localStorage.getItem("cruizr.tripId");
+          if (tripId) {
+            trackingService
+              .update(tripId, location, driverToken as string)
+              .catch(() => undefined);
+          }
+        },
+        () => undefined,
+        { enableHighAccuracy: true, maximumAge: 10000 },
+      );
+    };
+
+    connectDriver().catch(notifyErrorOnce);
+
+    return () => {
+      active = false;
+      if (driverToken) driverService.setOnline(false, driverToken).catch(() => undefined);
+      if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
+    };
+  }, [session?.phone, token]);
+
+  const switchToPassenger = async () => {
+    if (!token) return;
+    try {
+      const response = await authService.updateMode("passenger", token);
+      dispatch(setNavigation(response.data.navigation));
+      navigate(response.data.navigation.nextRoute || ROUTES.HOME);
+    } catch (error) {
+      notifyErrorOnce(error);
+    }
+  };
+
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate={isVisible ? "visible" : "hidden"} exit="exit">
       <motion.div style={styles.top} variants={itemVariants}>
-        <Logo style={styles.logo} />
+        <Logo style={{ ...styles.logo, cursor: "pointer" }} onClick={switchToPassenger} aria-label="Passenger Mode" />
         <Box style={styles.icons} onClick={() => navigate(ROUTES.NOTIFY)}>
           <BellIcon style={styles.icon}/>
         </Box>
@@ -252,8 +317,8 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
         </motion.div>
 
         <motion.div style={styles.titles} variants={itemVariants}>
-          <Text style={styles.title}>Christopher Amah</Text>
-          <Text style={styles.subtitle}>Babcock University</Text>
+          <Text style={styles.title}>{session ? `${session.firstName} ${session.lastName}` : "Driver"}</Text>
+          <Text style={styles.subtitle}>{session?.university || "Cruza"}</Text>
         </motion.div>
 
         <motion.div style={styles.spans} variants={topSpansVariants}>

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 
-export type RolePermissions = any;
+export type RolePermissions = Record<string, boolean>;
 
 export interface UserShape {
   _id: string;

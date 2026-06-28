@@ -1,0 +1,72 @@
+export const ENDPOINTS = {
+  health: "/health",
+  auth: {
+    signup: "/auth/signup",
+    login: "/auth/login",
+    google: "/auth/google",
+    session: "/auth/session",
+    mode: "/auth/mode",
+    fcmToken: "/auth/save-fcm-token",
+    sendOtp: "/auth/send-otp",
+  },
+  bookings: {
+    create: "/bookings/create",
+    status: (bookingId: string) => `/bookings/${bookingId}/status`,
+    recent: "/bookings/recent",
+    activity: "/bookings/activity",
+    bids: (bookingId: string) => `/bookings/${bookingId}/bids`,
+    chooseBid: "/bookings/choose-bid",
+  },
+  driver: {
+    register: "/driver/register",
+    login: "/driver/login",
+    kyc: {
+      status: "/driver/kyc/status",
+      start: "/driver/kyc/start",
+      license: "/driver/kyc/license",
+      vehicle: "/driver/kyc/vehicle",
+      registration: "/driver/kyc/registration",
+      optionalDocuments: "/driver/kyc/optional-documents",
+      submit: "/driver/kyc/submit",
+      permissions: "/driver/kyc/permissions",
+      verification: "/driver/kyc/verification",
+    },
+    online: "/driver/online",
+    availableTrips: "/driver/available-trips",
+    acceptTrip: "/driver/accept-trip",
+    counterOffer: "/driver/counter-offer",
+    completeTrip: "/driver/complete-trip",
+  },
+  trips: {
+    current: "/trips/current",
+    driverCurrent: "/trips/driver/current",
+    location: "/trips/location",
+    complete: "/trips/complete",
+    history: "/trips/history",
+  },
+  admin: {
+    drivers: "/admin/drivers",
+    approveDriver: (driverId: string) => `/admin/approve-driver/${driverId}`,
+    trips: "/admin/trips",
+    approveKyc: (kycId: string) => `/admin/driver-kyc/${kycId}/approve`,
+    rejectKyc: (kycId: string) => `/admin/driver-kyc/${kycId}/reject`,
+    requestResubmission: (kycId: string) =>
+      `/admin/driver-kyc/${kycId}/request-resubmission`,
+  },
+  payment: {
+    initialize: "/payment/initialize",
+    verify: "/payment/verify",
+    webhook: "/payment/webhook",
+  },
+  upload: {
+    luggage: "/upload/luggage",
+    kyc: "/upload/kyc",
+  },
+  notifications: {
+    token: "/notifications/token",
+    test: "/notifications/test",
+  },
+  tracking: {
+    location: (tripId: string) => `/tracking/${tripId}`,
+  },
+} as const;

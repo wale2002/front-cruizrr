@@ -1,4 +1,4 @@
-import { FC, useRef, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,9 @@ import Camera from "./camera";
 import Chat from "./chat";
 import Map from "./map";
 import MapIcon from "@/assets/icons/map";
+import { authStorage, driverService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { Booking } from "@/api/contracts";
 
 const containerVariants = {
   hidden: {
@@ -49,6 +52,7 @@ type Props = {
 const Main: FC<Props> = ({ isVisible = true }) => {
   const navigate = useNavigate();
   const [offerAccepted, setOfferAccepted] = useState(false);
+  const [booking, setBooking] = useState<Booking | null>(null);
   
   const MIN_HEIGHT = 56;
   const MAX_HEIGHT = 96;
@@ -62,6 +66,41 @@ const Main: FC<Props> = ({ isVisible = true }) => {
   const startY = useRef(0);
   const startHeight = useRef(MIN_HEIGHT);
   const raf = useRef<number | null>(null);
+
+  useEffect(() => {
+    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    const bookingId = localStorage.getItem("cruizr.bookingId");
+    if (!token || !bookingId) return;
+    driverService
+      .availableTrips(token)
+      .then(({ availableBookings }) => {
+        setBooking(availableBookings.find((item) => item._id === bookingId) || null);
+      })
+      .catch(notifyErrorOnce);
+  }, []);
+
+  const acceptBooking = async () => {
+    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    if (!token || !booking) return;
+    try {
+      const response = await driverService.acceptTrip(booking._id, token);
+      if (typeof response.tripId === "string") localStorage.setItem("cruizr.tripId", response.tripId);
+    } catch (error) {
+      notifyErrorOnce(error);
+      throw error;
+    }
+  };
+
+  const counterOffer = async (offeredFare: number) => {
+    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    if (!token || !booking) return;
+    try {
+      await driverService.counterOffer({ bookingId: booking._id, offeredFare }, token);
+    } catch (error) {
+      notifyErrorOnce(error);
+      throw error;
+    }
+  };
 
   const clamp = (v: number, min: number, max: number) =>
     Math.max(min, Math.min(max, v));
@@ -288,7 +327,13 @@ const Main: FC<Props> = ({ isVisible = true }) => {
 
         <motion.div style={styles.body} onClick={() => { if (cameraOpen) closeSheet(); }} variants={itemVariants}>
           <Box style={styles.card}>
-            <Card offerAccepted={offerAccepted} setOfferAccepted={setOfferAccepted} />
+            <Card
+              offerAccepted={offerAccepted}
+              setOfferAccepted={setOfferAccepted}
+              booking={booking}
+              onAccept={acceptBooking}
+              onCounterOffer={counterOffer}
+            />
           </Box>
         
           {offerAccepted && (

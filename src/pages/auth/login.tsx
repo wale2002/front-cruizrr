@@ -4,9 +4,16 @@ import { motion } from "framer-motion";
 import MapImage from "@/assets/map.jpg";
 import Logo from "@/assets/logo.svg?react";
 import { IconArrowRight, IconEye, IconEyeOff } from "@tabler/icons-react";
+import { notifications } from "@mantine/notifications";
+import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router-dom";
 
 import CenterImg1 from "@/assets/icon1.png";
 import GoogleIcon from "@/assets/icons/google";
+import { authService, authStorage, driverService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import { establishSession } from "@/store/reducers/auth.reducer";
+import type { AppDispatch } from "@/store/store";
 
 const ROUTES = {
   HOME: "/home",
@@ -46,25 +53,45 @@ interface LoginProps {
 }
 
 const Login: FC<LoginProps> = ({ isVisible = true }) => {
-  const [email, setEmail] = useState("johndoe@gmail.com");
-  const [password, setPassword] = useState("P@ssword123!");
+  const dispatch = useDispatch<AppDispatch>();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
    
     const emailPattern = /^[a-zA-Z0-9._%+-]+@(gmail|yahoo|[a-zA-Z0-9.-]+)\.[a-zA-Z]{2,}$/;
-    const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[@$!%*#?&])[A-Za-z\d@$!%*#?&]{8,}$/;
-
     if (!emailPattern.test(email)) {
+      notifications.show({ color: "red", message: "Enter a valid email address." });
       return;
     }
 
-    if (!passwordPattern.test(password)) {
+    if (!password) {
+      notifications.show({ color: "red", message: "Enter your account password." });
       return;
     }
 
-    window.location.href = ROUTES.HOME;
+    setLoading(true);
+    try {
+      const response = await authService.login({ email, password });
+      authStorage.setUserToken(response.data.token);
+      dispatch(establishSession(response.data));
+      if (
+        response.data.navigation.activeMode === "driver" &&
+        response.data.navigation.driverModeEnabled
+      ) {
+        const driverSession = await driverService.login(response.data.user.phone);
+        authStorage.setDriverToken(driverSession.token);
+      }
+      navigate(response.data.navigation.nextRoute || ROUTES.HOME, { replace: true });
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleGoogleRedirect = () => {
@@ -72,7 +99,7 @@ const Login: FC<LoginProps> = ({ isVisible = true }) => {
   };
 
   const handleLoginRouteRedirect = () => {
-    window.location.href = ROUTES.REGISTER;
+    navigate(ROUTES.REGISTER);
   };
 
   const styles = {
@@ -396,7 +423,7 @@ const Login: FC<LoginProps> = ({ isVisible = true }) => {
                 </Box>
               </Box>
 
-              <button type="submit" style={styles.arrows}>
+              <button type="submit" disabled={loading} style={{ ...styles.arrows, opacity: loading ? 0.6 : 1 }}>
                 <IconArrowRight style={styles.arrow} />
               </button>
             </motion.div>

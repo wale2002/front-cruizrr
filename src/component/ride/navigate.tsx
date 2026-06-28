@@ -3,6 +3,10 @@ import { Box } from "@mantine/core";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "@/utils/constants";
+import { useSelector } from "react-redux";
+import { bookingService, uploadService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { RootState } from "@/store/store";
 
 import { IconChevronLeft, IconChevronRight, IconCircleCheck } from "@tabler/icons-react";
 import MapIcon from "@/assets/icons/map";
@@ -113,6 +117,7 @@ const STORAGE_KEYS = {
 const TOTAL_STEPS = 6;
 
 const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
+  const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
     container: {
       display: "flex",
@@ -262,6 +267,10 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
   });
 
   const [pickupDate, setPickupDate] = useState<Date | null>(null);
+  const [pickupLocation, setPickupLocation] = useState("");
+  const [dropoffLocation, setDropoffLocation] = useState("");
+  const [luggageFile, setLuggageFile] = useState<File | null>(null);
+  const [savingBooking, setSavingBooking] = useState(false);
 
   const [stepStates, setStepStates] = useState<StepState>(() => {
     if (typeof window === "undefined") {
@@ -424,9 +433,33 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
     }
   };
 
-  const goNext = () => {
+  const goNext = async () => {
     if (activeIndex === null) return;
     if (!currentStepComplete()) return;
+    if (activeIndex === 2 && token) {
+      setSavingBooking(true);
+      try {
+        const luggageImageUrl = luggageFile
+          ? (await uploadService.luggage(luggageFile, token)).url
+          : null;
+        const response = await bookingService.create(
+          {
+            pickupLocation,
+            dropoffLocation,
+            pickupTime: (pickupDate || new Date()).toISOString(),
+            luggageDescription: luggageFile ? "Luggage image attached" : "",
+            luggageImageUrl,
+          },
+          token,
+        );
+        localStorage.setItem("cruizr.bookingId", response.booking._id);
+      } catch (error) {
+        notifyErrorOnce(error);
+        setSavingBooking(false);
+        return;
+      }
+      setSavingBooking(false);
+    }
     if (activeIndex === 3) {
       try {
         const stored = window.localStorage.getItem(STORAGE_KEYS.STEP_STATES);
@@ -493,12 +526,11 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
     () => [
       <Location
         key="location"
-        onStateChange={(isComplete: boolean) =>
-          updateStepState(
-            "locationComplete",
-            isComplete,
-          )
-        }
+        onStateChange={({ isComplete, pickup, dropoff }) => {
+          setPickupLocation(pickup);
+          setDropoffLocation(dropoff);
+          updateStepState("locationComplete", isComplete);
+        }}
       />,
 
       <Schedule
@@ -515,12 +547,10 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
 
       <Upload
         key="upload"
-        onStateChange={(isComplete: boolean) =>
-          updateStepState(
-            "uploadComplete",
-            isComplete,
-          )
-        }
+        onStateChange={({ isComplete, file }) => {
+          setLuggageFile(file);
+          updateStepState("uploadComplete", isComplete);
+        }}
       />,
 
       <Offer
@@ -582,12 +612,12 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
             </Box>
 
             <Box
-              onClick={() => { if (currentStepComplete()) goNext(); }}
+              onClick={() => { if (currentStepComplete() && !savingBooking) void goNext(); }}
               style={{
                 ...styles.btn,
                 ...styles.btn2,
-                opacity: currentStepComplete() ? 1 : 0.6,
-                cursor: currentStepComplete() ? "pointer" : "not-allowed",
+                opacity: currentStepComplete() && !savingBooking ? 1 : 0.6,
+                cursor: currentStepComplete() && !savingBooking ? "pointer" : "not-allowed",
               }}
             >
               {activeIndex === TOTAL_STEPS - 1 ? (

@@ -1,11 +1,13 @@
-import { FC } from "react";
+import { FC, useEffect, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ROUTES } from "@/utils/constants";
 import MapIcon from "@/assets/icons/map";
-import MoneyIcon from "@/assets/icons/money";
 import BellIcon from "@/assets/icons/bell";
+import { authStorage, driverService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { Booking } from "@/api/contracts";
 
 const containerVariants = {
   hidden: {
@@ -40,6 +42,7 @@ interface ActivityProps {
 }
 
 const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
+  const [availableBookings, setAvailableBookings] = useState<Booking[]>([]);
   const styles = {
     container: {
       display: "flex",
@@ -169,37 +172,34 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
 
   const navigate = useNavigate();
 
-  const activities = [
-    {
-      icon: <MapIcon style={styles.circle} />,
-      title: "Ride to Victoria Island",
-      date: "24.04.26",
-    },
-    {
-      icon: <MoneyIcon style={styles.circle} />,
-      title: "Ride Payment Received",
-      date: "23.04.26",
-    },
-    {
-      icon: <MapIcon style={styles.circle} />,
-      title: "Ride to Lekki Phase 1",
-      date: "22.04.26",
-    },
-    {
-      icon: <MoneyIcon style={styles.circle} />,
-      title: "Ride Payment Received",
-      date: "21.04.26",
-    },
-    {
-      icon: <MapIcon style={styles.circle} />,
-      title: "Ride to Yaba",
-      date: "20.04.26",
-    },
-  ];
+  useEffect(() => {
+    const token = authStorage.getDriverToken() || authStorage.getUserToken();
+    if (!token) return;
+    driverService
+      .availableTrips(token)
+      .then(({ availableBookings: bookings }) => setAvailableBookings(bookings))
+      .catch(notifyErrorOnce);
+  }, []);
+
+  const activities = availableBookings.map((booking) => ({
+    id: booking._id,
+    icon: <MapIcon style={styles.circle} />,
+    title: `Ride to ${booking.dropoffLocation}`,
+    date: new Date(booking.pickupTime).toLocaleDateString(),
+  }));
+
+  const openBooking = (bookingId: string) => {
+    localStorage.setItem("cruizr.bookingId", bookingId);
+    navigate(ROUTES.BOOKING);
+  };
 
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate={isVisible ? "visible" : "hidden"} exit="exit">
-      <motion.div style={styles.cards1} onClick={() => navigate(ROUTES.BOOKING)} variants={itemVariants}>
+      <motion.div
+        style={styles.cards1}
+        onClick={() => availableBookings[0] && openBooking(availableBookings[0]._id)}
+        variants={itemVariants}
+      >
         <Box style={styles.card1}>
           <Box style={styles.top}>
             <Box style={styles.flex}>
@@ -213,15 +213,19 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
             <Box style={styles.span}>09:00 AM</Box>
           </Box>
 
-          <Text style={styles.info}>You have a ride in 15 minutes!</Text>
+          <Text style={styles.info}>
+            {availableBookings[0]
+              ? `New request to ${availableBookings[0].dropoffLocation}`
+              : "No pending ride requests"}
+          </Text>
         </Box>
       </motion.div>
 
       <motion.div style={styles.header}>Recent Activity</motion.div>
 
-      {activities.map((item, index) => {
+      {activities.map((item) => {
         return (
-          <motion.div key={index} style={styles.cards2} variants={itemVariants}>
+          <motion.div key={item.id} style={styles.cards2} variants={itemVariants} onClick={() => openBooking(item.id)}>
             <Box style={styles.card2}>
               <Box style={styles.circles}>{item.icon}</Box>
 

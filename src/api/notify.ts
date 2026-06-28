@@ -3,7 +3,7 @@ import { getErrorMessage } from "@/api/error";
 
 const shownErrors = new Set<string>();
 
-export function notifyErrorOnce(error: any) {
+export function notifyErrorOnce(error: unknown) {
   const message = getErrorMessage(error);
 
   if (shownErrors.has(message)) return;

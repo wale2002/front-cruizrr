@@ -14,6 +14,12 @@ import {
   IconEye
 } from "@tabler/icons-react";
 import { ROUTES } from "@/utils/constants";
+import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { notifications } from "@mantine/notifications";
+import { driverService, uploadService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {
@@ -48,6 +54,8 @@ interface OnboardingProps {
 }
 
 const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
+  const navigate = useNavigate();
+  const token = useSelector((state: RootState) => state.auth.token);
   const [animKey, setAnimKey] = useState(0);
   const [screen, setScreen] = useState<string>("checklist");
   const [direction, setDirection] = useState<number>(1);
@@ -63,6 +71,7 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
   const [regOptionalFile, setRegOptionalFile] = useState<File | null>(null);
 
   const [previews, setPreviews] = useState<{ [key: string]: string }>({});
+  const previewUrlsRef = useRef<Set<string>>(new Set());
 
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseExpiry, setLicenseExpiry] = useState("");
@@ -80,6 +89,8 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
   const [isRegImageBlurry, setIsRegImageBlurry] = useState(false);
 
   const [activePermissionInfo, setActivePermissionInfo] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [enabledPermissions, setEnabledPermissions] = useState<Record<string, boolean>>({});
 
   const isLicenseComplete = licenseFile !== null && licenseNumber.trim() !== "" && licenseExpiry.trim() !== "";
   const isVehicleComplete = 
@@ -92,10 +103,33 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
   const isRegistrationComplete = regPrimaryFile !== null && regExpiry.trim() !== "";
 
   useEffect(() => {
+    const previewUrls = previewUrlsRef.current;
     return () => {
-      Object.values(previews).forEach((url) => URL.revokeObjectURL(url));
+      previewUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [previews]);
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    driverService.kyc
+      .status(token)
+      .then(async ({ kyc }) => {
+        if (kyc.status === "not_started") await driverService.kyc.start(token);
+        if (kyc.status === "approved") navigate(ROUTES.DRIVER, { replace: true });
+        if (kyc.status === "under_review") setScreen("timeline");
+        if (kyc.status === "permissions_pending") setScreen("permissions");
+        if (kyc.status === "requires_resubmission" && kyc.currentStep) {
+          const screens: Record<string, string> = {
+            license: "license",
+            vehicle_information: "vehicleInfo",
+            registration_certificate: "registration",
+            permissions: "permissions",
+          };
+          setScreen(screens[kyc.currentStep] || "checklist");
+        }
+      })
+      .catch(notifyErrorOnce);
+  }, [navigate, token]);
 
   const hasUploadedOptional = regOptionalFile !== null;
 
@@ -124,8 +158,12 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
     if (!file) return;
 
     const previewUrl = URL.createObjectURL(file);
+    previewUrlsRef.current.add(previewUrl);
     setPreviews((prev) => {
-      if (prev[type]) URL.revokeObjectURL(prev[type]); 
+      if (prev[type]) {
+        URL.revokeObjectURL(prev[type]);
+        previewUrlsRef.current.delete(prev[type]);
+      }
       return { ...prev, [type]: previewUrl };
     });
 
@@ -140,6 +178,116 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
       setIsRegImageBlurry(false);
     } else if (type === "regOptional") {
       setRegOptionalFile(file);
+    }
+  };
+
+  const apiDate = (value: string) => {
+    const match = value.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : value;
+  };
+
+  const saveLicenseStep = async () => {
+    if (!token || !licenseFile || !isLicenseComplete) return;
+    setSaving(true);
+    try {
+      const uploaded = await uploadService.kyc(licenseFile, token);
+      await driverService.kyc.license(
+        {
+          imageFileId: uploaded.fileId,
+          licenseNumber,
+          expirationDate: apiDate(licenseExpiry),
+          readable: !isLicenseImageBlurry,
+        },
+        token,
+      );
+      navigateTo("vehicleInfo", 1);
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveVehicleStep = async () => {
+    if (!token || !vehicleFile || !isVehicleComplete) return;
+    setSaving(true);
+    try {
+      const uploaded = await uploadService.kyc(vehicleFile, token);
+      await driverService.kyc.vehicle(
+        {
+          pictureFileId: uploaded.fileId,
+          brand: vehicleBrand,
+          model: vehicleModel,
+          color: vehicleColor,
+          plateNumber,
+          productionYear: Number(productionYear),
+        },
+        token,
+      );
+      navigateTo("registration", 1);
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveRegistrationAndSubmit = async () => {
+    if (!token || !regPrimaryFile || !isRegistrationComplete) return;
+    setSaving(true);
+    try {
+      const front = await uploadService.kyc(regPrimaryFile, token);
+      const back = regOptionalFile
+        ? await uploadService.kyc(regOptionalFile, token)
+        : null;
+      await driverService.kyc.registration(
+        {
+          frontImageFileId: front.fileId,
+          backImageFileId: back?.fileId || null,
+          expiryDate: apiDate(regExpiry),
+          clearAndUnfiltered: !isRegImageBlurry,
+        },
+        token,
+      );
+      await driverService.kyc.submit(token);
+      navigateTo("success", 1);
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const permissionItems = [
+    ["notifications", "Notifications", "Allow ride and verification notifications."],
+    ["locationAlways", "Location at all times", "Allow location access for live trip tracking."],
+    ["displayOverOtherApps", "Display over other apps", "Allow ride requests to remain visible."],
+    ["unrestrictedBatteryUsage", "Unrestricted battery usage", "Keep trip tracking active in the background."],
+    ["autoLaunch", "Auto-launch", "Allow Driver Mode to resume for active trips."],
+  ] as const;
+
+  const savePermissions = async () => {
+    if (!token || !permissionItems.every(([key]) => enabledPermissions[key])) {
+      notifications.show({ color: "red", message: "Confirm every required permission." });
+      return;
+    }
+    setSaving(true);
+    try {
+      await driverService.kyc.permissions(
+        {
+          notifications: true,
+          locationAlways: true,
+          displayOverOtherApps: true,
+          unrestrictedBatteryUsage: true,
+          autoLaunch: true,
+        },
+        token,
+      );
+      navigateTo("timeline", 1);
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -674,7 +822,7 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
               </Box>
 
               <Box style={styles.boxs}>
-                <Box style={styles.box} onClick={() => navigateTo("success", 1)}>Submit</Box>
+                <Box style={styles.box} onClick={() => void saveRegistrationAndSubmit()}>{saving ? "Saving" : "Submit"}</Box>
               </Box>
             </motion.div>
           )}
@@ -927,38 +1075,35 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
 
           {screen === "permissions" && (
             <motion.div style={styles.body1} key="permissions" custom={direction} variants={itemVariants} initial="hidden" animate="visible" exit="hidden">
-              <Box style={styles.wrappers} onClick={() => setActivePermissionInfo(activePermissionInfo === "location" ? null : "location")}>
-                <Box style={styles.wrapper}>
-                  <Box style={{ ...styles.flex, gap: 10 }}>
-                    <Box style={styles.circles}><IconX style={styles.circle} /></Box>
-                    <Text style={styles.label}>Location</Text>  
+              {permissionItems.map(([key, label, description]) => (
+                <Box key={key} style={{ width: "100%" }}>
+                  <Box
+                    style={styles.wrappers}
+                    onClick={() => {
+                      setEnabledPermissions((current) => ({ ...current, [key]: !current[key] }));
+                      setActivePermissionInfo(activePermissionInfo === key ? null : key);
+                    }}
+                  >
+                    <Box style={styles.wrapper}>
+                      <Box style={{ ...styles.flex, gap: 10 }}>
+                        <Box style={styles.circles}>
+                          {enabledPermissions[key] ? <IconCheck style={styles.circle} /> : <IconX style={styles.circle} />}
+                        </Box>
+                        <Text style={styles.label}>{label}</Text>
+                      </Box>
+                      <IconChevronRight style={styles.arrow} />
+                    </Box>
                   </Box>
-                  <IconChevronRight style={styles.arrow} />
+                  {activePermissionInfo === key && (
+                    <Box style={styles.infos}>
+                      <IconAlertCircle stroke={2.5} style={styles.info} />
+                      {description}
+                    </Box>
+                  )}
                 </Box>
-              </Box>
-              {activePermissionInfo === "location" && (
-                <Box style={styles.infos}>
-                  <IconAlertCircle stroke={2.5} style={styles.info} />
-                  Go to Settings - Cruza<br />Turn on 'Allow display over other apps'.
-                </Box>
-              )}
-              <Box style={styles.wrappers} onClick={() => setActivePermissionInfo(activePermissionInfo === "notifications" ? null : "notifications")}>
-                <Box style={styles.wrapper}>
-                  <Box style={{ ...styles.flex, gap: 10 }}>
-                    <Box style={styles.circles}><IconX style={styles.circle} /></Box>
-                    <Text style={styles.label}>Notifications</Text>  
-                  </Box>
-                  <IconChevronRight style={styles.arrow} />
-                </Box>
-              </Box>
-              {activePermissionInfo === "notifications" && (
-                <Box style={styles.infos}>
-                  <IconAlertCircle stroke={2.5} style={styles.info} />
-                  Go to Settings - Cruza<br />Turn on 'Allow notifications'.
-                </Box>
-              )}
-              <Box style={styles.boxs} onClick={() => navigateTo("timeline", 1)}>
-                <Box style={styles.box}>Done</Box>
+              ))}
+              <Box style={{ ...styles.boxs, opacity: saving ? 0.6 : 1 }} onClick={savePermissions}>
+                <Box style={styles.box}>{saving ? "Saving" : "Done"}</Box>
               </Box>
             </motion.div>
           )}
@@ -1013,11 +1158,12 @@ const Onboarding: FC<OnboardingProps> = ({ isVisible = true }) => {
 
             <IconChevronRight
               stroke={2.5}
-              style={styles.arrow}
+              style={{ ...styles.arrow, opacity: saving ? 0.5 : 1 }}
               onClick={() => {
-                if (screen === "license") navigateTo("vehicleInfo", 1);
-                if (screen === "vehicleInfo") navigateTo("registration", 1);
-                if (screen === "registration") navigateTo("success", 1);
+                if (saving) return;
+                if (screen === "license") void saveLicenseStep();
+                if (screen === "vehicleInfo") void saveVehicleStep();
+                if (screen === "registration") void saveRegistrationAndSubmit();
               }}
             />
           </Box>

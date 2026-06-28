@@ -6,6 +6,11 @@ import { useNavigate } from "react-router-dom";
 import { IconMenu4, IconX } from "@tabler/icons-react";
 import UserImg from "@/assets/user.jpg";
 import CameraIcon from "@/assets/icons/camera";
+import { useDispatch, useSelector } from "react-redux";
+import { authService, authStorage, driverService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import { logoutAuth, setNavigation } from "@/store/reducers/auth.reducer";
+import type { AppDispatch, RootState } from "@/store/store";
 const containerVariants = {
   hidden: {
     opacity: 0,
@@ -70,6 +75,9 @@ interface ProfileProps {
 
 const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
   const navigate = useNavigate();
+  const dispatch = useDispatch<AppDispatch>();
+  const token = useSelector((state: RootState) => state.auth.token);
+  const session = useSelector((state: RootState) => state.auth.session);
   const [animKey, setAnimKey] = useState(0);
   const [isEditing, setIsEditing] = useState(false);
   const [isReadOpen, setIsReadOpen] = useState(false);
@@ -90,6 +98,14 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
   const [profileObjectUrl, setProfileObjectUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!session) return;
+    setName(`${session.firstName} ${session.lastName}`.trim());
+    setEmail(session.email);
+    setPhone(session.phone);
+    setUniversity(session.university);
+  }, [session]);
+
+  useEffect(() => {
     return () => {
       if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
     };
@@ -102,6 +118,35 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
     if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
     setProfileObjectUrl(url);
     setProfileSrc(url);
+  };
+
+  const handleLogout = () => {
+    authStorage.clear();
+    dispatch(logoutAuth());
+    navigate(ROUTES.LOGIN, { replace: true });
+  };
+
+  const handleDriverMode = async () => {
+    if (!token) return navigate(ROUTES.LOGIN, { replace: true });
+
+    try {
+      const status = await driverService.kyc.status(token);
+      if (status.kyc.status !== "approved") {
+        if (status.kyc.status === "not_started") await driverService.kyc.start(token);
+        navigate(ROUTES.ONBOARDING);
+        return;
+      }
+
+      const response = await authService.updateMode("driver", token);
+      dispatch(setNavigation(response.data.navigation));
+      if (session?.phone) {
+        const driverLogin = await driverService.login(session.phone);
+        authStorage.setDriverToken(driverLogin.token);
+      }
+      navigate(response.data.navigation.nextRoute || ROUTES.DRIVER);
+    } catch (error) {
+      notifyErrorOnce(error);
+    }
   };
 
   const styles = {
@@ -449,7 +494,7 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
 
           {isMenuOpen && (
             <motion.div style={styles.menu} variants={menusVariants} initial="hidden" animate="visible" exit="hidden">
-              <motion.div style={styles.logout} variants={menuVariants} onClick={() => { setIsMenuOpen(false); }}>
+              <motion.div style={styles.logout} variants={menuVariants} onClick={handleLogout}>
                 Logout
               </motion.div>
 
@@ -656,7 +701,7 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
         )}
 
         {!isReadOpen && (
-          <Box style={styles.modes} onClick={() => navigate(ROUTES.ONBOARDING)}>
+          <Box style={styles.modes} onClick={handleDriverMode}>
             <Box style={styles.mode}>
               <Text style={styles.label}>Driver Mode</Text>
             </Box>

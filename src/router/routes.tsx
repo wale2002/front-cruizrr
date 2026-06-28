@@ -16,6 +16,7 @@ import Offers from "@/component/ride/offers";
 import Chat from "@/pages/chat";
 import Register from "@/pages/auth/register";
 import Onboarding from "@/pages/onboarding";
+import PaymentSuccess from "@/pages/paymentSuccess";
 
 const routes: RouteObject[] = [
   {
@@ -42,6 +43,7 @@ const routes: RouteObject[] = [
           { path: "home", element: <Home /> },
           { path: "activity", element: <Activity /> },
           { path: "ride", element: <Ride /> },
+          { path: "ride/success", element: <PaymentSuccess /> },
           { path: "driver", element: <Driver /> },
           { path: "booking", element: <Booking /> },
           { path: "notify", element: <Notify /> },

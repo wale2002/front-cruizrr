@@ -1,0 +1,96 @@
+export type UserMode = "passenger" | "driver";
+
+export interface NavigationDecision {
+  activeMode: UserMode;
+  requestedMode: UserMode;
+  driverModeEnabled: boolean;
+  availableModes: UserMode[];
+  kycStatus: string;
+  nextRoute: string;
+  redirectUrl: string;
+}
+
+export interface SessionUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  university: string;
+  role: string;
+  activeMode: UserMode;
+  fcmToken?: string | null;
+}
+
+export interface AuthData {
+  token: string;
+  user: SessionUser;
+  navigation: NavigationDecision;
+}
+
+export interface AuthEnvelope<T = AuthData> {
+  status: "success" | "error";
+  statusCode: number;
+  message: string;
+  data: T;
+}
+
+export interface KycRecord {
+  id?: string;
+  status: string;
+  displayStatus: string;
+  currentStep: string;
+  driverCapabilities: string[];
+  driverModeEnabled: boolean;
+  nextRoute: string;
+  license?: Record<string, unknown>;
+  vehicle?: Record<string, unknown>;
+  registrationCertificate?: Record<string, unknown>;
+  optionalDocuments?: Record<string, unknown>;
+  permissions?: Record<string, boolean>;
+  verification?: Record<string, unknown>;
+}
+
+export interface Booking {
+  _id: string;
+  pickupLocation: string;
+  dropoffLocation: string;
+  pickupTime: string;
+  luggageDescription?: string;
+  luggageImageUrl?: string | null;
+  fareAmount: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface DriverSummary {
+  _id: string;
+  fullName: string;
+  vehicleType?: string;
+  vehicleModel?: string;
+  plateNumber?: string;
+  rating?: number;
+}
+
+export interface Trip {
+  _id: string;
+  booking: Booking | string;
+  user: SessionUser | string;
+  driver: DriverSummary | string | null;
+  pickupLocation?: string;
+  dropoffLocation?: string;
+  fare?: number;
+  offeredFare: number;
+  finalFare?: number;
+  status: string;
+  estimatedPickupTime?: string | null;
+  startTime?: string;
+  endTime?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface LocationPayload {
+  latitude: number;
+  longitude: number;
+}

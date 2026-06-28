@@ -47,7 +47,7 @@ const setVh = () => {
 };
 
 setVh();
-let vhTimeout: any;
+let vhTimeout: ReturnType<typeof setTimeout>;
 window.addEventListener("resize", () => {
   clearTimeout(vhTimeout);
   vhTimeout = setTimeout(setVh, 150);

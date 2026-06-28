@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion, AnimatePresence } from "framer-motion";
 import { IconX } from "@tabler/icons-react";
@@ -9,6 +9,10 @@ import StarIcon from "@/assets/icons/star";
 import CashIcon from "@/assets/icons/cash";
 import ClockIcon from "@/assets/icons/clock";
 import CheckIcon from "@/assets/icons/checks";
+import { useSelector } from "react-redux";
+import { bookingService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {
@@ -260,10 +264,11 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
   } as const;
 
   const navigate = useNavigate();
+  const token = useSelector((state: RootState) => state.auth.token);
   type ActivityStatus = "confirmed" | "rejected" | null;
 
   interface Activity {
-    id: number;
+    id: string;
     image: string;
     name: string;
     car: string;
@@ -274,13 +279,46 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
   }
 
   const [activities, setActivities] = useState<Activity[]>([
-    { id: 1, image: ProfileImg, name: "John Doe", car: "Toyota Avensis", rating: "4.73", money: "7,000", time: "1 min", status: null },
-    { id: 2, image: ProfileImg, name: "Sarah James", car: "Honda Civic", rating: "4.90", money: "5,500", time: "2 min", status: null },
-    { id: 3, image: ProfileImg, name: "Michael Ray", car: "Toyota Corolla", rating: "4.81", money: "8,200", time: "3 min", status: null },
-    { id: 4, image: ProfileImg, name: "Daniel Cole", car: "Lexus RX", rating: "4.68", money: "10,000", time: "4 min", status: null },
+    { id: "preview-1", image: ProfileImg, name: "Waiting for drivers", car: "New offers will appear here", rating: "-", money: "-", time: "-", status: null },
   ]);
 
-  const handleStatus = (id: number, status: "confirmed" | "rejected") => {
+  useEffect(() => {
+    const bookingId = localStorage.getItem("cruizr.bookingId");
+    if (!token || !bookingId) return;
+
+    let active = true;
+    const loadBids = () => {
+      bookingService.bids(bookingId, token).then(({ bids }) => {
+        if (!active) return;
+        if (!bids.length) return;
+        setActivities(
+          bids.map((bid) => {
+            const driver = typeof bid.driver === "object" && bid.driver ? bid.driver : null;
+            return {
+              id: bid._id,
+              image: ProfileImg,
+              name: driver?.fullName || "Cruza Driver",
+              car: driver?.vehicleModel || driver?.vehicleType || "Vehicle",
+              rating: String(driver?.rating || "New"),
+              money: Number(bid.offeredFare || 0).toLocaleString(),
+              time: bid.estimatedPickupTime ? new Date(bid.estimatedPickupTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Soon",
+              status: null,
+            };
+          }),
+        );
+      }).catch(notifyErrorOnce);
+    };
+
+    loadBids();
+    const interval = window.setInterval(loadBids, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [token]);
+
+  const handleStatus = async (id: string, status: "confirmed" | "rejected") => {
+    if (id === "preview-1") return;
     setActivities((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, status } : item
@@ -288,6 +326,20 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
     );
 
     if (status === "confirmed") {
+      if (!token) return;
+      try {
+        const response = await bookingService.chooseBid(id, token);
+        if (typeof response.tripId === "string") localStorage.setItem("cruizr.tripId", response.tripId);
+        localStorage.setItem("rideOfferConfirmed", "true");
+        localStorage.setItem("rideOfferRejected", "false");
+        if (typeof response.authorization_url === "string") {
+          window.location.assign(response.authorization_url);
+          return;
+        }
+      } catch (error) {
+        notifyErrorOnce(error);
+        return;
+      }
       localStorage.setItem("rideOfferConfirmed", "true");
       localStorage.setItem("rideOfferRejected", "false");
 

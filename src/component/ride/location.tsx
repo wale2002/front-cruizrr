@@ -33,7 +33,7 @@ const itemVariants = {
 
 interface LocationProps {
   isVisible?: boolean;
-  onStateChange?: (isComplete: boolean) => void;
+  onStateChange?: (data: { isComplete: boolean; pickup: string; dropoff: string }) => void;
 }
 
 const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
@@ -99,7 +99,7 @@ const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
 
   React.useEffect(() => {
     if (onStateChange) {
-      onStateChange(!!dropoff && !!pickup);
+      onStateChange({ isComplete: !!dropoff && !!pickup, pickup, dropoff });
     }
   }, [dropoff, pickup, onStateChange]);
 

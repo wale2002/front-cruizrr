@@ -1,7 +1,7 @@
 export interface ApiResponse<T = undefined> {
   data: T;
   statusCode: number;
-  message: boolean;
+  message: string;
   status?: string;
 }
 

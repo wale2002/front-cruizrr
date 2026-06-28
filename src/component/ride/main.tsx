@@ -5,6 +5,9 @@ import Navigator from "./navigate";
 import MapImage from "@/assets/map.jpg";
 import { useNavigate } from "react-router-dom"; 
 import { ROUTES } from "@/utils/constants";
+import { useSelector } from "react-redux";
+import { trackingService, tripService } from "@/api/services";
+import type { RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {},
@@ -32,6 +35,7 @@ const bodyVariants = {
 };
 
 const Main: FC = () => {
+  const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
     container: {
       flex: 1,
@@ -165,6 +169,24 @@ const Main: FC = () => {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let interval: number | undefined;
+    tripService
+      .current(token)
+      .then(({ trip }) => {
+        localStorage.setItem("cruizr.tripId", trip._id);
+        interval = window.setInterval(() => {
+          trackingService.get(trip._id, token).catch(() => undefined);
+        }, 10000);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      if (interval) window.clearInterval(interval);
+    };
+  }, [token]);
   
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate="visible" onClick={() => setIsOpen((open) => !open)}>

@@ -1,8 +1,12 @@
-import { FC } from "react";
+import { FC, useEffect, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import ProfileImg from "@/assets/user.jpg";
 import SparkIcon from "@/assets/icons/spark";
+import { useSelector } from "react-redux";
+import { bookingService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { RootState } from "@/store/store";
 import { ROUTES } from "@/utils/constants";
 import { useNavigate } from "react-router-dom";
 
@@ -54,6 +58,9 @@ interface ActivityProps {
 }
 
 const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
+  const token = useSelector((state: RootState) => state.auth.token);
+  const session = useSelector((state: RootState) => state.auth.session);
+  const [recentCount, setRecentCount] = useState(0);
   const styles = {
     container: {
       display: "flex",
@@ -209,6 +216,14 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
   } as const;
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!token) return;
+    bookingService
+      .recent(token)
+      .then(({ recent }) => setRecentCount(recent.length))
+      .catch(notifyErrorOnce);
+  }, [token]);
   
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate={isVisible ? "visible" : "hidden"} exit="exit">
@@ -217,8 +232,8 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
       </motion.div>
 
       <motion.div style={styles.titles} variants={itemVariants}>
-        <Text style={styles.title}>Christopher Amah</Text>
-        <Text style={styles.subtitle}>Babcock University</Text>
+        <Text style={styles.title}>{session ? `${session.firstName} ${session.lastName}` : "Cruza Rider"}</Text>
+        <Text style={styles.subtitle}>{session?.university || "Passenger Mode"}</Text>
       </motion.div>
 
       <motion.div style={styles.spans} variants={topSpansVariants}>
@@ -227,7 +242,7 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
           <Text style={styles.label}>Reviews</Text>
         </motion.div>
         <motion.div style={styles.span} variants={itemVariants}>
-          <Text style={styles.value}>1582</Text>
+          <Text style={styles.value}>{recentCount}</Text>
           <Text style={styles.label}>Rides</Text>
         </motion.div>
         <motion.div style={styles.span} variants={itemVariants}>

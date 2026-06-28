@@ -4,15 +4,19 @@ import { motion } from "framer-motion";
 import MapImage from "@/assets/map.jpg";
 import CheckIcon from "@/assets/icons/checks";
 import EditIcon from "@/assets/icons/edit";
+import type { Booking } from "@/api/contracts";
 
 type Props = {
   offerAccepted: boolean;
   setOfferAccepted: (v: boolean) => void;
+  booking?: Booking | null;
+  onAccept?: () => Promise<void>;
+  onCounterOffer?: (amount: number) => Promise<void>;
 };
 
 type EditStatus = "idle" | "editing" | "upgraded";
 
-const Card: FC<Props> = ({ offerAccepted, setOfferAccepted }) => {
+const Card: FC<Props> = ({ offerAccepted, setOfferAccepted, booking, onAccept, onCounterOffer }) => {
   const styles = {
     wrappers: {
       display: "flex",
@@ -210,15 +214,42 @@ const Card: FC<Props> = ({ offerAccepted, setOfferAccepted }) => {
   const [editingState, setEditingState] = useState<EditStatus>("idle");
 
   useEffect(() => {
+    if (!booking) return;
+    setCards([
+      {
+        title: `Ride to ${booking.dropoffLocation}`,
+        amount: String(booking.fareAmount || 7000),
+        pickup: booking.pickupLocation,
+        dropoff: booking.dropoffLocation,
+        pickupDate: new Date(booking.pickupTime).toLocaleString(),
+        distance: "-",
+        rideDay: "0",
+        rideHour: "-",
+        luggage: booking.luggageDescription ? "1" : "0",
+        members: "1",
+      },
+    ]);
+    setActive(0);
+  }, [booking]);
+
+  useEffect(() => {
     setEditingState("idle");
   }, [active]);
 
-  const handleEditClick = () => {
+  const handleEditClick = async () => {
     if (editingState === "idle") {
       setEditingState("editing");
     } else if (editingState === "editing") {
+      if (onCounterOffer) {
+        await onCounterOffer(Number(cards[active].amount.replace(/\D/g, "")));
+      }
       setEditingState("upgraded");
     }
+  };
+
+  const handleAccept = async () => {
+    if (onAccept) await onAccept();
+    setOfferAccepted(true);
   };
 
   const handleAmountChange = (index: number, value: string) => {
@@ -345,7 +376,7 @@ const Card: FC<Props> = ({ offerAccepted, setOfferAccepted }) => {
 
       <Box style={styles.flex}>
         {!offerAccepted && (
-          <Box style={styles.offer} onClick={handleEditClick}>
+          <Box style={styles.offer} onClick={() => void handleEditClick()}>
             {editingState !== "idle" && <CheckIcon style={styles.icon} />}
             {editingState == "idle" && <EditIcon style={styles.icon} />}
             <>
@@ -358,7 +389,7 @@ const Card: FC<Props> = ({ offerAccepted, setOfferAccepted }) => {
 
         <Box 
           style={offerAccepted ? styles.accept : styles.offer} 
-          onClick={() => setOfferAccepted(true)}
+          onClick={() => void handleAccept()}
         >
           <CheckIcon style={styles.icon} />
           {offerAccepted ? "Offer Accepted" : "Accept Offer"}

@@ -1,6 +1,7 @@
 import type { UseFormReturnType } from "@mantine/form";
 
 import { User } from "@/types/user";
+import type { NavigationDecision, SessionUser } from "@/api/contracts";
 
 // export interface TokenResponse {
 //   access_token: string;
@@ -10,6 +11,8 @@ import { User } from "@/types/user";
 export interface AuthState {
   loggedIn: boolean;
   token: string | null;
+  session: SessionUser | null;
+  navigation: NavigationDecision | null;
 }
 
 export interface LoginValues {

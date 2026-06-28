@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -6,6 +6,10 @@ import { ROUTES } from "@/utils/constants";
 import MapImage from "@/assets/map.jpg";
 import { IconX } from "@tabler/icons-react";
 import HandIcon from "@/assets/icons/hand";
+import { useSelector } from "react-redux";
+import { tripService } from "@/api/services";
+import { notifyErrorOnce } from "@/api/notify";
+import type { RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {
@@ -41,6 +45,7 @@ type Props = {
 };
 
 const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
+  const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
     container: {
       display: "flex",
@@ -233,11 +238,35 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
     },
   } as const;
 
-  const cards = [
+  const [cards, setCards] = useState([
     { title: "Ride to Babcock University", amount: "5,000", pickup: "Lekki Phase 1", dropoff: "Epe Expressway", pickupDate: "17 OCT, 2026", distance: "133,833", rideDay: "2", rideHour: "5", luggage: "2", members: "2" },
     { title: "Ride to Yaba", amount: "3,500", pickup: "Victoria Island", dropoff: "Yaba Bus Stop", pickupDate: "19 OCT, 2026", distance: "42,500", rideDay: "1", rideHour: "3", luggage: "1", members: "3" },
     { title: "Ride to Ikeja", amount: "4,200", pickup: "Lekki", dropoff: "Ikeja City Mall", pickupDate: "22 OCT, 2026", distance: "58,200", rideDay: "1", rideHour: "6", luggage: "2", members: "4" },
-  ];
+  ]);
+
+  useEffect(() => {
+    if (!token) return;
+    tripService
+      .history(token)
+      .then(({ trips }) => {
+        if (!trips.length) return;
+        setCards(
+          trips.map((trip) => ({
+            title: `Ride to ${trip.dropoffLocation || "destination"}`,
+            amount: Number(trip.finalFare || trip.offeredFare || 0).toLocaleString(),
+            pickup: trip.pickupLocation || "Pickup",
+            dropoff: trip.dropoffLocation || "Dropoff",
+            pickupDate: new Date(trip.createdAt).toLocaleDateString(),
+            distance: "-",
+            rideDay: "0",
+            rideHour: "-",
+            luggage: "-",
+            members: "1",
+          })),
+        );
+      })
+      .catch(notifyErrorOnce);
+  }, [token]);
 
   const navigate = useNavigate();
   const [active, setActive] = useState(0);
