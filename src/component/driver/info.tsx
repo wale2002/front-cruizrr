@@ -257,7 +257,9 @@ const Info: FC<InfoProps> = ({ isVisible = true }) => {
       await driverService.setOnline(true, token);
       tripService
         .driverCurrent(token)
-        .then(({ trip }) => localStorage.setItem("cruizr.tripId", trip._id))
+        .then(({ trip }) => {
+          if (trip) localStorage.setItem("cruizr.tripId", trip._id);
+        })
         .catch(() => undefined);
 
       watchId = navigator.geolocation?.watchPosition(

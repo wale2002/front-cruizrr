@@ -4,9 +4,12 @@ import type {
   AuthData,
   AuthEnvelope,
   Booking,
+  DriverEarnings,
   KycRecord,
   LocationPayload,
   NavigationDecision,
+  PayoutAccount,
+  PayoutBank,
   SessionUser,
   Trip,
   UserMode,
@@ -229,8 +232,25 @@ export const driverService = {
     token: string,
   ) => data<Record<string, unknown>>(http.post(ENDPOINTS.driver.counterOffer, payload, auth(token))),
   completeTrip: (tripId: string, token: string) =>
-    data<Record<string, unknown>>(
+    data<{ success: boolean; message: string; trip: Trip; payout: Record<string, unknown> }>(
       http.post(ENDPOINTS.driver.completeTrip, { tripId }, auth(token)),
+    ),
+  earnings: (token: string) =>
+    data<DriverEarnings>(http.get(ENDPOINTS.driver.earnings, auth(token))),
+  payoutAccount: (token: string) =>
+    data<{ success: boolean; payoutAccount: PayoutAccount }>(
+      http.get(ENDPOINTS.driver.payoutAccount, auth(token)),
+    ),
+  payoutBanks: (token: string) =>
+    data<{ success: boolean; banks: PayoutBank[] }>(
+      http.get(ENDPOINTS.driver.payoutBanks, auth(token)),
+    ),
+  savePayoutAccount: (
+    payload: { bankCode: string; accountNumber: string },
+    token: string,
+  ) =>
+    data<{ success: boolean; message: string; payoutAccount: PayoutAccount }>(
+      http.put(ENDPOINTS.driver.payoutAccount, payload, auth(token)),
     ),
 };
 
@@ -238,7 +258,7 @@ export const tripService = {
   current: (token: string) =>
     data<{ success: boolean; trip: Trip }>(http.get(ENDPOINTS.trips.current, auth(token))),
   driverCurrent: (token: string) =>
-    data<{ success: boolean; trip: Trip }>(
+    data<{ success: boolean; trip: Trip | null }>(
       http.get(ENDPOINTS.trips.driverCurrent, auth(token)),
     ),
   updateLocation: (payload: LocationPayload, token: string) =>
@@ -270,8 +290,10 @@ export const adminService = {
 export const paymentService = {
   initialize: (bookingId: string, token: string) =>
     data<Record<string, unknown>>(http.post(ENDPOINTS.payment.initialize, { bookingId }, auth(token))),
-  verify: (bookingId: string, token: string) =>
-    data<Record<string, unknown>>(http.post(ENDPOINTS.payment.verify, { bookingId }, auth(token))),
+  verify: (bookingId: string, reference: string, token: string) =>
+    data<{ success: boolean; tripId: string; bookingId: string; trip: Trip }>(
+      http.post(ENDPOINTS.payment.verify, { bookingId, reference }, auth(token)),
+    ),
   webhook: (payload: unknown) =>
     data<unknown>(http.post(ENDPOINTS.payment.webhook, payload)),
 };

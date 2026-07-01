@@ -94,6 +94,53 @@ export interface Trip {
   createdAt: string;
 }
 
+export interface PayoutAccount {
+  configured: boolean;
+  bankCode: string;
+  bankName: string;
+  accountName: string;
+  accountLast4: string;
+  verifiedAt: string | null;
+}
+
+export interface Payout {
+  _id: string;
+  amountKobo: number;
+  platformFeeKobo: number;
+  grossAmountKobo: number;
+  currency: "NGN";
+  status:
+    | "pending_setup"
+    | "queued"
+    | "processing"
+    | "otp"
+    | "success"
+    | "failed"
+    | "reversed";
+  trip?: Trip | string;
+  createdAt: string;
+  paidAt?: string | null;
+}
+
+export interface EarningsSummary {
+  lifetimeKobo: number;
+  paidKobo: number;
+  pendingKobo: number;
+  failedKobo: number;
+}
+
+export interface DriverEarnings {
+  success: boolean;
+  payoutAccount: PayoutAccount;
+  summary: EarningsSummary;
+  payouts: Payout[];
+}
+
+export interface PayoutBank {
+  name: string;
+  code: string;
+}
+
 export interface LocationPayload {
   latitude: number;
   longitude: number;

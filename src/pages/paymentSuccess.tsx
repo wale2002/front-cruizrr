@@ -14,13 +14,15 @@ export default function PaymentSuccess() {
 
   useEffect(() => {
     const bookingId = localStorage.getItem("cruizr.bookingId");
-    if (!token || !bookingId) {
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("reference") || params.get("trxref");
+    if (!token || !bookingId || !reference) {
       navigate(ROUTES.HOME, { replace: true });
       return;
     }
 
     paymentService
-      .verify(bookingId, token)
+      .verify(bookingId, reference, token)
       .then((response) => {
         if (typeof response.tripId === "string") {
           localStorage.setItem("cruizr.tripId", response.tripId);

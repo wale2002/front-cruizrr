@@ -13,7 +13,7 @@ const Main: FC = () => {
       width: "100%",
       height: "100%",
       gap: 6,
-      overflow: "hidden",
+      overflowY: "auto",
       position: "relative",
       background: "linear-gradient(135deg, var(--light-200) 0%, var(--light-200) 50%, var(--light-200) 100%)",
     },
@@ -35,6 +35,7 @@ const Main: FC = () => {
       borderTopRightRadius: 15,
       position: "relative",
       zIndex: 1,
+      flex: 1,
     }
   } as const;
 
