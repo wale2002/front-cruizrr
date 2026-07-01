@@ -270,6 +270,12 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropoffLocation, setDropoffLocation] = useState("");
   const [luggageFile, setLuggageFile] = useState<File | null>(null);
+  const [fareAmount, setFareAmount] = useState<number | null>(() => {
+    const storedFare = Number(localStorage.getItem(STORAGE_KEYS.OFFER_AMOUNT));
+    return Number.isFinite(storedFare) && storedFare >= 7000
+      ? storedFare
+      : null;
+  });
   const [savingBooking, setSavingBooking] = useState(false);
 
   const [stepStates, setStepStates] = useState<StepState>(() => {
@@ -466,7 +472,10 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
   const goNext = async () => {
     if (activeIndex === null) return;
     if (!currentStepComplete()) return;
-    if (activeIndex === 2 && token) {
+
+    if (activeIndex === 3) {
+      if (!token || fareAmount === null) return;
+
       setSavingBooking(true);
       try {
         const luggageImageUrl = luggageFile
@@ -477,28 +486,27 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
             pickupLocation,
             dropoffLocation,
             pickupTime: (pickupDate || new Date()).toISOString(),
+            fareAmount,
             luggageDescription: luggageFile ? "Luggage image attached" : "",
             luggageImageUrl,
           },
           token,
         );
         localStorage.setItem("cruizr.bookingId", response.booking._id);
+
+        try {
+          const stored = window.localStorage.getItem(STORAGE_KEYS.STEP_STATES);
+          const parsed = stored ? JSON.parse(stored) : {};
+          parsed.offerComplete = true;
+          window.localStorage.setItem(STORAGE_KEYS.STEP_STATES, JSON.stringify(parsed));
+        } catch { /* empty */ }
+
+        navigate(ROUTES.OFFERS);
       } catch (error) {
         notifyErrorOnce(error);
+      } finally {
         setSavingBooking(false);
-        return;
       }
-      setSavingBooking(false);
-    }
-    if (activeIndex === 3) {
-      try {
-        const stored = window.localStorage.getItem(STORAGE_KEYS.STEP_STATES);
-        const parsed = stored ? JSON.parse(stored) : {};
-        parsed.offerComplete = true;
-        window.localStorage.setItem(STORAGE_KEYS.STEP_STATES, JSON.stringify(parsed));
-      } catch { /* empty */ }
-
-      navigate(ROUTES.OFFERS);
       return;
     }
 
@@ -589,12 +597,14 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
           isComplete: boolean;
           isConfirmed: boolean;
           amount: string;
-        }) =>
+        }) => {
           updateOfferState(
             data.isComplete,
             data.isConfirmed,
-          )
-        }
+          );
+          const nextFare = Number(data.amount);
+          setFareAmount(Number.isFinite(nextFare) ? nextFare : null);
+        }}
       />,
 
       <Journey

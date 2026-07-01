@@ -1,8 +1,6 @@
 import { FC, useState, useEffect } from "react";
-import { Box, Text, Loader } from "@mantine/core";
+import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-import { ROUTES } from "@/utils/constants";
 import ClockIcon from "@/assets/icons/clock";
 import CheckIcon from "@/assets/icons/checks";
 
@@ -116,10 +114,8 @@ const Offer: FC<OfferProps> = ({ isVisible = true, onStateChange }) => {
     },
   } as const;
 
-  const navigate = useNavigate();
   const [isEditingAmount, setIsEditingAmount] = useState(false);
   const [amount, setAmount] = useState("");
-  const [loading, setLoading] = useState(false);
   const [localIsConfirmed, setLocalIsConfirmed] = useState(false);
   const [offerConfirmed, setOfferConfirmed] = useState(false);
   const MIN_RECOMMENDED = 7000;
@@ -196,21 +192,7 @@ const Offer: FC<OfferProps> = ({ isVisible = true, onStateChange }) => {
       return;
     }
 
-    setLoading(true);
     setIsEditingAmount(false);
-
-    try {
-      const stored = localStorage.getItem("rideStepStates");
-      const parsed = stored ? JSON.parse(stored) : {};
-      parsed.offerConfirmed = true;
-      parsed.offerComplete = true;
-      localStorage.setItem("rideStepStates", JSON.stringify(parsed));
-    } catch {
-      void 0;
-    }
-
-    localStorage.setItem("rideOfferConfirmed", "true");
-    navigate(ROUTES.OFFERS);
   };
 
   return (
@@ -227,9 +209,7 @@ const Offer: FC<OfferProps> = ({ isVisible = true, onStateChange }) => {
       </motion.div>
 
       <motion.div style={styles.main} variants={itemVariants}>
-        {loading ? (
-          <Loader size="16" color="var(--dark-200)" />
-        ) : offerConfirmed || localIsConfirmed ? (
+        {offerConfirmed || localIsConfirmed ? (
           <Box style={styles.row}>
             <CheckIcon style={styles.icons} />
             <Text style={styles.confirm}>Offer Confirmed</Text>

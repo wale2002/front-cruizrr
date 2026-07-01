@@ -61,6 +61,7 @@ export interface BookingPayload {
   pickupLocation: string;
   dropoffLocation: string;
   pickupTime: string;
+  fareAmount: number;
   luggageDescription?: string;
   luggageImageUrl?: string | null;
 }
