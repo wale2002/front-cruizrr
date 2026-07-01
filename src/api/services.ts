@@ -65,6 +65,16 @@ export interface BookingPayload {
   luggageImageUrl?: string | null;
 }
 
+export interface ChooseBidResponse {
+  success: boolean;
+  message: string;
+  bookingId: string;
+  tripId: string;
+  authorization_url: string | null;
+  reference: string | null;
+  paymentRequired: boolean;
+}
+
 export interface KycEnvelope {
   success: boolean;
   message?: string;
@@ -139,7 +149,7 @@ export const bookingService = {
       http.get(ENDPOINTS.bookings.bids(bookingId), auth(token)),
     ),
   chooseBid: (bidId: string, token: string) =>
-    data<Record<string, unknown>>(
+    data<ChooseBidResponse>(
       http.post(ENDPOINTS.bookings.chooseBid, { bidId }, auth(token)),
     ),
 };

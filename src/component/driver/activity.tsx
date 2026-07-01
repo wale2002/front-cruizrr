@@ -113,7 +113,17 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
   }, [banks.length, earnings?.payoutAccount.configured, token, view]);
 
   const bankOptions = useMemo(
-    () => banks.map((bank) => ({ label: bank.name, value: bank.code })),
+    () => {
+      const uniqueBanks = new Map<string, PayoutBank>();
+      banks.forEach((bank) => {
+        const code = String(bank.code || "").trim();
+        if (code && !uniqueBanks.has(code)) uniqueBanks.set(code, bank);
+      });
+      return [...uniqueBanks.values()].map((bank) => ({
+        label: bank.name,
+        value: bank.code,
+      }));
+    },
     [banks],
   );
 
@@ -268,7 +278,9 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
                     <Text style={styles.text}>
                       {currentTrip.status === "ongoing"
                         ? "Payment confirmed - ride in progress"
-                        : "Waiting for passenger payment"}
+                        : currentTrip.status === "assigned"
+                          ? "Waiting for passenger payment"
+                          : "Waiting for passenger selection"}
                     </Text>
                   </Box>
                   <Text style={styles.label}>{currentTrip.status.toUpperCase()}</Text>

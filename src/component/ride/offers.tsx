@@ -281,6 +281,7 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
   const [activities, setActivities] = useState<Activity[]>([
     { id: "preview-1", image: ProfileImg, name: "Waiting for drivers", car: "New offers will appear here", rating: "-", money: "-", time: "-", status: null },
   ]);
+  const [selectingBidId, setSelectingBidId] = useState<string | null>(null);
 
   useEffect(() => {
     const bookingId = localStorage.getItem("cruizr.bookingId");
@@ -288,11 +289,31 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
 
     let active = true;
     const loadBids = () => {
-      bookingService.bids(bookingId, token).then(({ bids }) => {
+      Promise.all([
+        bookingService.bids(bookingId, token),
+        bookingService.status(bookingId, token),
+      ]).then(([{ bids }, bookingStatus]) => {
         if (!active) return;
-        if (!bids.length) return;
+        if (bookingStatus.trip?.status === "ongoing") {
+          localStorage.setItem("cruizr.tripId", bookingStatus.trip._id);
+          navigate(ROUTES.RIDE, { replace: true });
+          return;
+        }
+
+        const selectableTrips = bids.length
+          ? bids
+          : bookingStatus.canPay && bookingStatus.trip
+            ? [bookingStatus.trip]
+            : [];
+
+        if (!selectableTrips.length) {
+          setActivities([
+            { id: "preview-1", image: ProfileImg, name: "Waiting for drivers", car: "New offers will appear here", rating: "-", money: "-", time: "-", status: null },
+          ]);
+          return;
+        }
         setActivities(
-          bids.map((bid) => {
+          selectableTrips.map((bid) => {
             const driver = typeof bid.driver === "object" && bid.driver ? bid.driver : null;
             return {
               id: bid._id,
@@ -315,33 +336,35 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
       active = false;
       window.clearInterval(interval);
     };
-  }, [token]);
+  }, [navigate, token]);
 
   const handleStatus = async (id: string, status: "confirmed" | "rejected") => {
-    if (id === "preview-1") return;
-    setActivities((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, status } : item
-      )
-    );
+    if (id === "preview-1" || selectingBidId) return;
 
     if (status === "confirmed") {
       if (!token) return;
+      setSelectingBidId(id);
       try {
         const response = await bookingService.chooseBid(id, token);
-        if (typeof response.tripId === "string") localStorage.setItem("cruizr.tripId", response.tripId);
+        setActivities((prev) =>
+          prev.map((item) => item.id === id ? { ...item, status } : item),
+        );
+        localStorage.setItem("cruizr.tripId", response.tripId);
         localStorage.setItem("rideOfferConfirmed", "true");
         localStorage.setItem("rideOfferRejected", "false");
-        if (typeof response.authorization_url === "string") {
+        if (response.authorization_url) {
           window.location.assign(response.authorization_url);
           return;
         }
       } catch (error) {
         notifyErrorOnce(error);
+        setActivities((prev) =>
+          prev.map((item) => id === item.id ? { ...item, status: null } : item),
+        );
         return;
+      } finally {
+        setSelectingBidId(null);
       }
-      localStorage.setItem("rideOfferConfirmed", "true");
-      localStorage.setItem("rideOfferRejected", "false");
 
       const stored = JSON.parse(localStorage.getItem("rideStepStates") || "{}");
       stored.offerConfirmed = true;
@@ -356,6 +379,9 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
     }
 
     if (status === "rejected") {
+      setActivities((prev) =>
+        prev.map((item) => item.id === id ? { ...item, status } : item),
+      );
       localStorage.setItem("rideOfferRejected", "true");
       localStorage.setItem("rideOfferConfirmed", "false");
 
@@ -444,7 +470,8 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
                       <Box
                         style={{
                           ...styles.infos,
-                          cursor: "pointer",
+                          cursor: selectingBidId ? "wait" : "pointer",
+                          opacity: selectingBidId && selectingBidId !== item.id ? 0.5 : 1,
                           backgroundColor: item.status === "confirmed" ? "var(--green-100)" : "var(--light-100)",
                         }}
                         onClick={() => handleStatus(item.id, "confirmed")}
@@ -452,7 +479,7 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
                         <CheckIcon style={{ ...styles.iconb, color: item.status === "confirmed" ? "var(--green-300)" : "var(--green-300)", }} />
 
                         <Text style={{ ...styles.info, color: item.status === "confirmed" ? "var(--green-300)" : "var(--green-300)", }}>
-                          {item.status === "confirmed" ? "Confirmed" : "Confirm"}
+                          {selectingBidId === item.id ? "Confirming..." : item.status === "confirmed" ? "Confirmed" : "Confirm"}
                         </Text>
                       </Box>
 
