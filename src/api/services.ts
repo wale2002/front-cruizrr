@@ -75,6 +75,17 @@ export interface ChooseBidResponse {
   paymentRequired: boolean;
 }
 
+export interface PaymentInitializeResponse {
+  success: boolean;
+  message: string;
+  authorization_url: string | null;
+  reference: string;
+  finalFare: number;
+  bookingId: string;
+  tripId: string;
+  paymentRequired: boolean;
+}
+
 export interface KycEnvelope {
   success: boolean;
   message?: string;
@@ -299,7 +310,9 @@ export const adminService = {
 
 export const paymentService = {
   initialize: (bookingId: string, token: string) =>
-    data<Record<string, unknown>>(http.post(ENDPOINTS.payment.initialize, { bookingId }, auth(token))),
+    data<PaymentInitializeResponse>(
+      http.post(ENDPOINTS.payment.initialize, { bookingId }, auth(token)),
+    ),
   verify: (bookingId: string, reference: string, token: string) =>
     data<{ success: boolean; tripId: string; bookingId: string; trip: Trip }>(
       http.post(ENDPOINTS.payment.verify, { bookingId, reference }, auth(token)),

@@ -197,12 +197,24 @@ const Main: FC = () => {
       } catch {
         const bookingId = localStorage.getItem("cruizr.bookingId");
         const reference = localStorage.getItem(PAYMENT_REFERENCE_KEY);
-        if (!bookingId || !reference) return;
+        if (!bookingId) return;
 
         try {
-          const response = await paymentService.verify(bookingId, reference, token);
-          localStorage.removeItem(PAYMENT_REFERENCE_KEY);
-          startTracking(response.tripId);
+          if (reference) {
+            const response = await paymentService.verify(bookingId, reference, token);
+            localStorage.removeItem(PAYMENT_REFERENCE_KEY);
+            startTracking(response.tripId);
+            return;
+          }
+
+          const checkout = await paymentService.initialize(bookingId, token);
+          if (checkout.reference) {
+            localStorage.setItem(PAYMENT_REFERENCE_KEY, checkout.reference);
+          }
+          if (!checkout.paymentRequired) {
+            localStorage.removeItem(PAYMENT_REFERENCE_KEY);
+            startTracking(checkout.tripId);
+          }
         } catch {
           return;
         }
