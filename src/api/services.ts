@@ -273,6 +273,10 @@ export const driverService = {
     data<{ success: boolean; message: string; payoutAccount: PayoutAccount }>(
       http.put(ENDPOINTS.driver.payoutAccount, payload, auth(token)),
     ),
+  retryPayouts: (token: string) =>
+    data<DriverEarnings>(
+      http.post(ENDPOINTS.driver.retryPayouts, undefined, auth(token)),
+    ),
 };
 
 export const tripService = {

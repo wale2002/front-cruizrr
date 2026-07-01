@@ -61,6 +61,7 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
   const [loading, setLoading] = useState(true);
   const [completing, setCompleting] = useState(false);
   const [savingAccount, setSavingAccount] = useState(false);
+  const [retryingPayouts, setRetryingPayouts] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const loadWorkspace = useCallback(async (quiet = false) => {
@@ -179,6 +180,20 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
     }
   };
 
+  const retryQueuedPayouts = async () => {
+    if (!token) return;
+    setRetryingPayouts(true);
+    try {
+      const response = await driverService.retryPayouts(token);
+      setEarnings(response);
+      notifications.show({ color: "green", message: response.message });
+    } catch (error) {
+      notifyErrorOnce(error);
+    } finally {
+      setRetryingPayouts(false);
+    }
+  };
+
   const openBooking = (bookingId: string) => {
     localStorage.setItem("cruizr.bookingId", bookingId);
     navigate(ROUTES.BOOKING);
@@ -237,6 +252,13 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
       justifyContent: "space-between",
       gap: 12,
     },
+    luggageImage: {
+      width: "min(100%, 320px)",
+      aspectRatio: "16 / 9",
+      objectFit: "cover",
+      borderRadius: 6,
+      border: "1px solid var(--light-200)",
+    },
   } as const;
 
   return (
@@ -282,6 +304,11 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
                           ? "Waiting for passenger payment"
                           : "Waiting for passenger selection"}
                     </Text>
+                    {booking ? (
+                      <Text style={styles.text}>
+                        Booking {booking._id.slice(-6)} | {new Date(booking.pickupTime).toLocaleString()}
+                      </Text>
+                    ) : null}
                   </Box>
                   <Text style={styles.label}>{currentTrip.status.toUpperCase()}</Text>
                 </Group>
@@ -302,6 +329,17 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
                     </Text>
                   </Box>
                 </Box>
+
+                {booking?.luggageImageUrl ? (
+                  <Box>
+                    <Text style={styles.label}>LUGGAGE</Text>
+                    <img
+                      src={booking.luggageImageUrl}
+                      alt="Passenger luggage"
+                      style={styles.luggageImage}
+                    />
+                  </Box>
+                ) : null}
 
                 <Group justify="space-between">
                   <Box>
@@ -408,7 +446,26 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
           </Box>
 
           <Box style={styles.section}>
-            <Text style={styles.label}>PAYOUT HISTORY</Text>
+            <Group justify="space-between" align="center">
+              <Text style={styles.label}>PAYOUT HISTORY</Text>
+              {earnings?.payouts.some((payout) =>
+                ["queued", "failed"].includes(payout.status),
+              ) && earnings.payoutsEnabled ? (
+                <Button
+                  variant="default"
+                  size="compact-xs"
+                  loading={retryingPayouts}
+                  onClick={retryQueuedPayouts}
+                >
+                  Retry payouts
+                </Button>
+              ) : null}
+            </Group>
+            {earnings && !earnings.payoutsEnabled ? (
+              <Text style={styles.text}>
+                Automatic transfers are paused by platform configuration.
+              </Text>
+            ) : null}
             {earnings?.payouts.length ? (
               earnings.payouts.map((payout) => (
                 <Box key={payout._id} style={styles.payout}>

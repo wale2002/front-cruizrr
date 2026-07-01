@@ -72,6 +72,8 @@ export interface DriverSummary {
   fullName: string;
   vehicleType?: string;
   vehicleModel?: string;
+  vehicleBrand?: string;
+  vehicleColor?: string;
   plateNumber?: string;
   rating?: number;
 }
@@ -132,6 +134,8 @@ export interface EarningsSummary {
 
 export interface DriverEarnings {
   success: boolean;
+  message?: string;
+  payoutsEnabled: boolean;
   payoutAccount: PayoutAccount;
   summary: EarningsSummary;
   payouts: Payout[];

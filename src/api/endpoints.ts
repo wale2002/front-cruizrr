@@ -38,6 +38,7 @@ export const ENDPOINTS = {
     earnings: "/driver/earnings",
     payoutAccount: "/driver/payout-account",
     payoutBanks: "/driver/payout-banks",
+    retryPayouts: "/driver/payouts/retry",
   },
   trips: {
     current: "/trips/current",

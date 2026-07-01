@@ -9,6 +9,7 @@ import HandIcon from "@/assets/icons/hand";
 import { useSelector } from "react-redux";
 import { tripService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
+import type { DriverSummary, Trip } from "@/api/contracts";
 import type { RootState } from "@/store/store";
 
 const containerVariants = {
@@ -42,6 +43,38 @@ const itemVariants = {
 type Props = {
   isVisible?: boolean;
   cardSwipe: boolean;
+};
+
+interface RideCard {
+  id: string;
+  title: string;
+  amount: string;
+  pickup: string;
+  dropoff: string;
+  pickupDate: string;
+  distance: string;
+  rideDay: string;
+  rideHour: string;
+  luggage: string;
+  members: string;
+  image: string;
+  imageAlt: string;
+  driverName: string;
+  vehicle: string;
+  plateNumber: string;
+  status: string;
+}
+
+const rideDuration = (trip: Trip) => {
+  if (!trip.startTime || !trip.endTime) return { days: "0", hours: "-" };
+  const milliseconds = Math.max(
+    0,
+    new Date(trip.endTime).getTime() - new Date(trip.startTime).getTime(),
+  );
+  return {
+    days: String(Math.floor(milliseconds / 86400000)),
+    hours: String(Math.floor((milliseconds % 86400000) / 3600000)),
+  };
 };
 
 const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
@@ -192,6 +225,22 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
       alignItems: "center",
       width: "100%",
     },
+    driverDetails: {
+      display: "grid",
+      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+      gap: 12,
+      paddingTop: 10,
+      borderTop: "1px dashed var(--dark-300)",
+    },
+    detail: {
+      minWidth: 0,
+    },
+    detailValue: {
+      fontSize: 12,
+      fontWeight: 550,
+      color: "var(--dark-100)",
+      overflowWrap: "anywhere",
+    },
     bottoms: {
       display: "flex",
       flexDirection: "column",
@@ -238,32 +287,55 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
     },
   } as const;
 
-  const [cards, setCards] = useState([
-    { title: "Ride to Babcock University", amount: "5,000", pickup: "Lekki Phase 1", dropoff: "Epe Expressway", pickupDate: "17 OCT, 2026", distance: "133,833", rideDay: "2", rideHour: "5", luggage: "2", members: "2" },
-    { title: "Ride to Yaba", amount: "3,500", pickup: "Victoria Island", dropoff: "Yaba Bus Stop", pickupDate: "19 OCT, 2026", distance: "42,500", rideDay: "1", rideHour: "3", luggage: "1", members: "3" },
-    { title: "Ride to Ikeja", amount: "4,200", pickup: "Lekki", dropoff: "Ikeja City Mall", pickupDate: "22 OCT, 2026", distance: "58,200", rideDay: "1", rideHour: "6", luggage: "2", members: "4" },
-  ]);
+  const [cards, setCards] = useState<RideCard[]>([]);
 
   useEffect(() => {
     if (!token) return;
     tripService
       .history(token)
       .then(({ trips }) => {
-        if (!trips.length) return;
         setCards(
-          trips.map((trip) => ({
-            title: `Ride to ${trip.dropoffLocation || "destination"}`,
-            amount: Number(trip.finalFare || trip.offeredFare || 0).toLocaleString(),
-            pickup: trip.pickupLocation || "Pickup",
-            dropoff: trip.dropoffLocation || "Dropoff",
-            pickupDate: new Date(trip.createdAt).toLocaleDateString(),
-            distance: "-",
-            rideDay: "0",
-            rideHour: "-",
-            luggage: "-",
-            members: "1",
-          })),
+          trips.map((trip) => {
+            const booking =
+              typeof trip.booking === "object" ? trip.booking : null;
+            const driver =
+              typeof trip.driver === "object"
+                ? (trip.driver as DriverSummary)
+                : null;
+            const duration = rideDuration(trip);
+            const luggageImage = booking?.luggageImageUrl || null;
+
+            return {
+              id: trip._id,
+              title: `Ride to ${booking?.dropoffLocation || trip.dropoffLocation || "destination"}`,
+              amount: Number(
+                trip.finalFare || trip.offeredFare || booking?.fareAmount || 0,
+              ).toLocaleString(),
+              pickup: booking?.pickupLocation || trip.pickupLocation || "Pickup",
+              dropoff: booking?.dropoffLocation || trip.dropoffLocation || "Dropoff",
+              pickupDate: new Date(
+                booking?.pickupTime || trip.createdAt,
+              ).toLocaleString(),
+              distance: "-",
+              rideDay: duration.days,
+              rideHour: duration.hours,
+              luggage: luggageImage
+                ? "Photo attached"
+                : booking?.luggageDescription || "None",
+              members: "1",
+              image: luggageImage || MapImage,
+              imageAlt: luggageImage ? "Luggage for this ride" : "Route map",
+              driverName: driver?.fullName || "Driver not assigned",
+              vehicle:
+                [driver?.vehicleBrand, driver?.vehicleModel || driver?.vehicleType]
+                  .filter(Boolean)
+                  .join(" ") || "Not provided",
+              plateNumber: driver?.plateNumber || "Not provided",
+              status: trip.status,
+            };
+          }),
         );
+        setActive(0);
       })
       .catch(notifyErrorOnce);
   }, [token]);
@@ -281,12 +353,12 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
 
       <Box style={styles.noise} />
 
-      <motion.div style={styles.icons} onClick={() => navigate(ROUTES.DRIVER)} variants={itemVariants}>
+      <motion.div style={styles.icons} onClick={() => navigate(ROUTES.HOME)} variants={itemVariants}>
         <IconX style={styles.icon}  />
       </motion.div>
 
       <Box style={styles.wrappers}>
-        <Box style={styles.wrapper}>
+        {cards.length ? <Box style={styles.wrapper}>
           {cards.map((card, index) => {
             if (cardSwipe) {
               if (index !== active) return null;
@@ -296,7 +368,7 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
 
             return (
               <motion.div
-                key={index}
+                key={card.id}
                 drag={index === active ? "x" : false}
                 dragConstraints={{ left: 0, right: 0 }}
                 dragElastic={0.9}
@@ -323,7 +395,7 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
                 }}
               >
               <Box style={styles.card}>
-                <img src={MapImage} alt="map" style={styles.img} />
+                <img src={card.image} alt={card.imageAlt} style={styles.img} />
 
                 <Box style={styles.body}>
                   <Text style={styles.title}>{card.title}</Text>
@@ -378,17 +450,33 @@ const Main: FC<Props> = ({ isVisible = true, cardSwipe }) => {
                       <Text style={styles.value}>{card.members}</Text>
                     </Box>
                   </Box>
+
+                  <Box style={styles.driverDetails}>
+                    {[
+                      ["Driver", card.driverName],
+                      ["Vehicle", card.vehicle],
+                      ["Plate", card.plateNumber],
+                      ["Status", card.status],
+                    ].map(([label, value]) => (
+                      <Box key={label} style={styles.detail}>
+                        <Text style={styles.tag}>{label}</Text>
+                        <Text style={styles.detailValue}>{value}</Text>
+                      </Box>
+                    ))}
+                  </Box>
                 </Box>
               </Box>
               </motion.div>
             );
           })}
-        </Box>
+        </Box> : (
+          <Text style={styles.value}>No ride activity yet.</Text>
+        )}
 
-        <motion.div style={styles.offer} variants={itemVariants}>
+        {cards.length ? <motion.div style={styles.offer} variants={itemVariants}>
           <HandIcon style={styles.icon1} />
           grab to swipe
-        </motion.div>
+        </motion.div> : null}
       </Box>
     </motion.div>
   );
