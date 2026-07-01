@@ -110,6 +110,7 @@ export interface Payout {
   grossAmountKobo: number;
   currency: "NGN";
   status:
+    | "pending_completion"
     | "pending_setup"
     | "queued"
     | "processing"

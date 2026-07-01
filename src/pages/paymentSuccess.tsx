@@ -7,15 +7,23 @@ import { paymentService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
 import type { RootState } from "@/store/store";
 import { ROUTES } from "@/utils/constants";
+import {
+  markRidePaymentConfirmed,
+  PAYMENT_REFERENCE_KEY,
+} from "@/utils/ridePayment";
 
 export default function PaymentSuccess() {
   const navigate = useNavigate();
   const token = useSelector((state: RootState) => state.auth.token);
 
   useEffect(() => {
-    const bookingId = localStorage.getItem("cruizr.bookingId");
     const params = new URLSearchParams(window.location.search);
-    const reference = params.get("reference") || params.get("trxref");
+    const bookingId =
+      params.get("bookingId") || localStorage.getItem("cruizr.bookingId");
+    const reference =
+      params.get("reference") ||
+      params.get("trxref") ||
+      localStorage.getItem(PAYMENT_REFERENCE_KEY);
     if (!token || !bookingId || !reference) {
       navigate(ROUTES.HOME, { replace: true });
       return;
@@ -24,14 +32,9 @@ export default function PaymentSuccess() {
     paymentService
       .verify(bookingId, reference, token)
       .then((response) => {
-        if (typeof response.tripId === "string") {
-          localStorage.setItem("cruizr.tripId", response.tripId);
-        }
-        const stored = JSON.parse(localStorage.getItem("rideStepStates") || "{}");
-        stored.offerConfirmed = true;
-        stored.offerComplete = true;
-        localStorage.setItem("rideActiveIndex", "4");
-        localStorage.setItem("rideStepStates", JSON.stringify(stored));
+        localStorage.setItem("cruizr.bookingId", response.bookingId);
+        markRidePaymentConfirmed(response.tripId);
+        localStorage.removeItem(PAYMENT_REFERENCE_KEY);
         navigate(ROUTES.RIDE, { replace: true });
       })
       .catch((error) => {

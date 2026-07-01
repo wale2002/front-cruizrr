@@ -13,6 +13,7 @@ import { useSelector } from "react-redux";
 import { bookingService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
 import type { RootState } from "@/store/store";
+import { PAYMENT_REFERENCE_KEY } from "@/utils/ridePayment";
 
 const containerVariants = {
   hidden: {
@@ -350,12 +351,16 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
           prev.map((item) => item.id === id ? { ...item, status } : item),
         );
         localStorage.setItem("cruizr.tripId", response.tripId);
+        if (response.reference) {
+          localStorage.setItem(PAYMENT_REFERENCE_KEY, response.reference);
+        }
         localStorage.setItem("rideOfferConfirmed", "true");
         localStorage.setItem("rideOfferRejected", "false");
         if (response.authorization_url) {
           window.location.assign(response.authorization_url);
           return;
         }
+        localStorage.removeItem(PAYMENT_REFERENCE_KEY);
       } catch (error) {
         notifyErrorOnce(error);
         setActivities((prev) =>

@@ -6,8 +6,12 @@ import MapImage from "@/assets/map.jpg";
 import { useNavigate } from "react-router-dom"; 
 import { ROUTES } from "@/utils/constants";
 import { useSelector } from "react-redux";
-import { trackingService, tripService } from "@/api/services";
+import { paymentService, trackingService, tripService } from "@/api/services";
 import type { RootState } from "@/store/store";
+import {
+  markRidePaymentConfirmed,
+  PAYMENT_REFERENCE_KEY,
+} from "@/utils/ridePayment";
 
 const containerVariants = {
   hidden: {},
@@ -173,17 +177,42 @@ const Main: FC = () => {
   useEffect(() => {
     if (!token) return;
     let interval: number | undefined;
-    tripService
-      .current(token)
-      .then(({ trip }) => {
-        localStorage.setItem("cruizr.tripId", trip._id);
+    let active = true;
+
+    const startTracking = (tripId: string) => {
+      if (!active) return;
+      markRidePaymentConfirmed(tripId);
+      if (!interval) {
         interval = window.setInterval(() => {
-          trackingService.get(trip._id, token).catch(() => undefined);
+          trackingService.get(tripId, token).catch(() => undefined);
         }, 10000);
-      })
-      .catch(() => undefined);
+      }
+    };
+
+    const recoverRide = async () => {
+      try {
+        const { trip } = await tripService.current(token);
+        startTracking(trip._id);
+        return;
+      } catch {
+        const bookingId = localStorage.getItem("cruizr.bookingId");
+        const reference = localStorage.getItem(PAYMENT_REFERENCE_KEY);
+        if (!bookingId || !reference) return;
+
+        try {
+          const response = await paymentService.verify(bookingId, reference, token);
+          localStorage.removeItem(PAYMENT_REFERENCE_KEY);
+          startTracking(response.tripId);
+        } catch {
+          return;
+        }
+      }
+    };
+
+    void recoverRide();
 
     return () => {
+      active = false;
       if (interval) window.clearInterval(interval);
     };
   }, [token]);

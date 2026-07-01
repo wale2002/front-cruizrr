@@ -353,7 +353,7 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
         <>
           <Box style={styles.metrics}>
             {[
-              ["Lifetime", earnings?.summary.lifetimeKobo || 0],
+              ["Net total", earnings?.summary.lifetimeKobo || 0],
               ["Pending", earnings?.summary.pendingKobo || 0],
               ["Paid", earnings?.summary.paidKobo || 0],
             ].map(([label, amount]) => (
@@ -413,16 +413,20 @@ const Activity: FC<ActivityProps> = ({ isVisible = true }) => {
               earnings.payouts.map((payout) => (
                 <Box key={payout._id} style={styles.payout}>
                   <Box>
+                    <Text style={styles.label}>DRIVER NET</Text>
                     <Text style={styles.title}>{money(payout.amountKobo)}</Text>
+                    <Text style={styles.text}>
+                      Gross {money(payout.grossAmountKobo)} | Platform fee {money(payout.platformFeeKobo)}
+                    </Text>
                     <Text style={styles.text}>
                       {new Date(payout.createdAt).toLocaleDateString()}
                     </Text>
                   </Box>
-                  <Text style={styles.label}>{payout.status.replace("_", " ").toUpperCase()}</Text>
+                  <Text style={styles.label}>{payout.status.replaceAll("_", " ").toUpperCase()}</Text>
                 </Box>
               ))
             ) : (
-              <Text style={styles.text}>Completed ride earnings will appear here.</Text>
+              <Text style={styles.text}>Verified ride payments will appear here.</Text>
             )}
           </Box>
         </>

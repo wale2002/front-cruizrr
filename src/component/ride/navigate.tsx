@@ -296,6 +296,36 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
   });
 
   useEffect(() => {
+    const syncRideState = () => {
+      try {
+        const storedIndex = Number(
+          window.localStorage.getItem(STORAGE_KEYS.ACTIVE_INDEX),
+        );
+        const storedState = JSON.parse(
+          window.localStorage.getItem(STORAGE_KEYS.STEP_STATES) || "{}",
+        );
+        if (
+          Number.isInteger(storedIndex) &&
+          storedIndex >= 0 &&
+          storedIndex < TOTAL_STEPS
+        ) {
+          setActiveIndex(storedIndex);
+        }
+        setStepStates((current) => ({ ...current, ...storedState }));
+      } catch {
+        return;
+      }
+    };
+
+    window.addEventListener("storage", syncRideState);
+    window.addEventListener("cruizr:ride-state", syncRideState);
+    return () => {
+      window.removeEventListener("storage", syncRideState);
+      window.removeEventListener("cruizr:ride-state", syncRideState);
+    };
+  }, []);
+
+  useEffect(() => {
     window.localStorage.setItem(
       STORAGE_KEYS.STEP_STATES,
       JSON.stringify(stepStates),
