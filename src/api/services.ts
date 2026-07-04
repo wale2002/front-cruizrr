@@ -60,6 +60,8 @@ export interface LoginPayload {
 export interface BookingPayload {
   pickupLocation: string;
   dropoffLocation: string;
+  pickupCoordinates?: LocationPayload | null;
+  dropoffCoordinates?: LocationPayload | null;
   pickupTime: string;
   fareAmount: number;
   luggageDescription?: string;

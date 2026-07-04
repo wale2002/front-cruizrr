@@ -2,11 +2,12 @@ import { FC, useState, useEffect } from "react";
 import { Box } from "@mantine/core";
 import { motion } from "framer-motion";
 import Navigator from "./navigate";
-import MapImage from "@/assets/map.jpg";
+import RouteMap, { type PinTarget } from "@/component/map/routeMap";
 import { useNavigate } from "react-router-dom"; 
 import { ROUTES } from "@/utils/constants";
 import { useSelector } from "react-redux";
-import { paymentService, trackingService, tripService } from "@/api/services";
+import { bookingService, paymentService, trackingService, tripService } from "@/api/services";
+import type { LocationPayload, Trip } from "@/api/contracts";
 import type { RootState } from "@/store/store";
 import {
   markRidePaymentConfirmed,
@@ -38,6 +39,15 @@ const bodyVariants = {
   },
 };
 
+const readDriverCoordinates = (trip: Trip): LocationPayload | null => {
+  if (!trip.driver || typeof trip.driver === "string") return null;
+  const coordinates = trip.driver.currentLocation?.coordinates;
+  if (!coordinates || coordinates.length !== 2) return null;
+  const [longitude, latitude] = coordinates;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return { latitude, longitude };
+};
+
 const Main: FC = () => {
   const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
@@ -55,10 +65,6 @@ const Main: FC = () => {
     mapLayer: {
       position: "absolute",
       inset: 0,
-      backgroundImage: `url(${MapImage})`,
-      backgroundSize: "cover",
-      backgroundPosition: "center",
-      backgroundRepeat: "no-repeat",
       zIndex: 0,
     },
     gradientLayer: {
@@ -85,12 +91,14 @@ const Main: FC = () => {
       zIndex: 10,
       display: "flex",
       flexDirection: "column",
+      pointerEvents: "none",
     },
     header: {
       width: "100%",
       display: "flex",
       justifyContent: "flex-end",
       padding: 15,
+      pointerEvents: "auto",
     },
     value: {
       padding: "4px 10px",
@@ -122,6 +130,7 @@ const Main: FC = () => {
       display: "flex",
       flexDirection: "column",
       minHeight: "calc(var(--vh) * 33)",
+      pointerEvents: "auto",
     },
     blurOverlay: {
       position: "absolute",
@@ -145,6 +154,23 @@ const Main: FC = () => {
 
   const [isOpen, setIsOpen] = useState(true);
   const [rideStarted, setRideStarted] = useState(false);
+  const [pickupCoordinates, setPickupCoordinates] = useState<LocationPayload | null>(null);
+  const [dropoffCoordinates, setDropoffCoordinates] = useState<LocationPayload | null>(null);
+  const [driverCoordinates, setDriverCoordinates] = useState<LocationPayload | null>(null);
+  const [activePin, setActivePin] = useState<PinTarget>("pickup");
+
+  useEffect(() => {
+    navigator.geolocation?.getCurrentPosition(
+      ({ coords }) => {
+        setPickupCoordinates((current) =>
+          current || { latitude: coords.latitude, longitude: coords.longitude },
+        );
+        setActivePin("dropoff");
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 },
+    );
+  }, []);
 
   useEffect(() => {
     try {
@@ -183,19 +209,55 @@ const Main: FC = () => {
       if (!active) return;
       markRidePaymentConfirmed(tripId);
       if (!interval) {
-        interval = window.setInterval(() => {
-          trackingService.get(tripId, token).catch(() => undefined);
-        }, 10000);
+        const refreshDriverLocation = async () => {
+          try {
+            const location = await trackingService.get(tripId, token);
+            if (
+              Number.isFinite(location.latitude) &&
+              Number.isFinite(location.longitude) &&
+              (location.latitude !== 0 || location.longitude !== 0)
+            ) {
+              setDriverCoordinates(location);
+            }
+          } catch { /* empty */ }
+
+          try {
+            const { trip } = await tripService.current(token);
+            const location = readDriverCoordinates(trip);
+            if (location) setDriverCoordinates(location);
+          } catch { /* empty */ }
+        };
+
+        void refreshDriverLocation();
+        interval = window.setInterval(() => void refreshDriverLocation(), 10000);
       }
     };
 
     const recoverRide = async () => {
+      const bookingId = localStorage.getItem("cruizr.bookingId");
+      if (bookingId) {
+        try {
+          const { booking, trip } = await bookingService.status(bookingId, token);
+          setPickupCoordinates((current) => booking.pickupCoordinates || current);
+          setDropoffCoordinates((current) => booking.dropoffCoordinates || current);
+          if (trip) {
+            const location = readDriverCoordinates(trip);
+            if (location) setDriverCoordinates(location);
+          }
+        } catch { /* empty */ }
+      }
+
       try {
         const { trip } = await tripService.current(token);
+        if (typeof trip.booking !== "string") {
+          setPickupCoordinates(trip.booking.pickupCoordinates || null);
+          setDropoffCoordinates(trip.booking.dropoffCoordinates || null);
+        }
+        const location = readDriverCoordinates(trip);
+        if (location) setDriverCoordinates(location);
         startTracking(trip._id);
         return;
       } catch {
-        const bookingId = localStorage.getItem("cruizr.bookingId");
         const reference = localStorage.getItem(PAYMENT_REFERENCE_KEY);
         if (!bookingId) return;
 
@@ -237,7 +299,22 @@ const Main: FC = () => {
         </filter>
       </svg>
 
-      <Box style={styles.mapLayer} />
+      <Box style={styles.mapLayer}>
+        <RouteMap
+          pickup={pickupCoordinates}
+          dropoff={dropoffCoordinates}
+          driver={driverCoordinates}
+          activePin={activePin}
+          onMapClick={(coordinates) => {
+            if (activePin === "pickup") {
+              setPickupCoordinates(coordinates);
+              setActivePin("dropoff");
+            } else {
+              setDropoffCoordinates(coordinates);
+            }
+          }}
+        />
+      </Box>
       <Box style={styles.gradientLayer} />
       <Box style={styles.noise} />
 
@@ -267,7 +344,13 @@ const Main: FC = () => {
         <motion.div style={styles.body} variants={bodyVariants} initial={false} animate={isOpen ? "open" : "closed"} onClick={(event) => event.stopPropagation()} >
           <Box style={styles.blurOverlay} />
           <Box style={styles.content}>
-            <Navigator isVisible={isOpen} />
+            <Navigator
+              isVisible={isOpen}
+              pickupCoordinates={pickupCoordinates}
+              dropoffCoordinates={dropoffCoordinates}
+              activePin={activePin}
+              onPinTargetChange={setActivePin}
+            />
           </Box>
         </motion.div>
       </Box>

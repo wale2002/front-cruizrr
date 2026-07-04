@@ -6,7 +6,9 @@ import { ROUTES } from "@/utils/constants";
 import { useSelector } from "react-redux";
 import { bookingService, uploadService } from "@/api/services";
 import { notifyErrorOnce } from "@/api/notify";
+import type { LocationPayload } from "@/api/contracts";
 import type { RootState } from "@/store/store";
+import type { PinTarget } from "@/component/map/routeMap";
 
 import { IconChevronLeft, IconChevronRight, IconCircleCheck } from "@tabler/icons-react";
 import MapIcon from "@/assets/icons/map";
@@ -85,6 +87,10 @@ const contentVariants = {
 
 interface NavigateProps {
   isVisible?: boolean;
+  pickupCoordinates?: LocationPayload | null;
+  dropoffCoordinates?: LocationPayload | null;
+  activePin?: PinTarget | null;
+  onPinTargetChange?: (target: PinTarget) => void;
 }
 
 interface StepState {
@@ -116,7 +122,13 @@ const STORAGE_KEYS = {
 
 const TOTAL_STEPS = 6;
 
-const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
+const Navigate: FC<NavigateProps> = ({
+  isVisible = true,
+  pickupCoordinates = null,
+  dropoffCoordinates = null,
+  activePin = null,
+  onPinTargetChange,
+}) => {
   const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
     container: {
@@ -485,6 +497,8 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
           {
             pickupLocation,
             dropoffLocation,
+            pickupCoordinates,
+            dropoffCoordinates,
             pickupTime: (pickupDate || new Date()).toISOString(),
             fareAmount,
             luggageDescription: luggageFile ? "Luggage image attached" : "",
@@ -564,6 +578,10 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
     () => [
       <Location
         key="location"
+        pickupCoordinates={pickupCoordinates}
+        dropoffCoordinates={dropoffCoordinates}
+        activePin={activePin}
+        onPinTargetChange={onPinTargetChange}
         onStateChange={({ isComplete, pickup, dropoff }) => {
           setPickupLocation(pickup);
           setDropoffLocation(dropoff);
@@ -629,6 +647,10 @@ const Navigate: FC<NavigateProps> = ({ isVisible = true }) => {
     ],
     [
       pickupDate,
+      pickupCoordinates,
+      dropoffCoordinates,
+      activePin,
+      onPinTargetChange,
       updateOfferState,
       updateStepState,
     ],

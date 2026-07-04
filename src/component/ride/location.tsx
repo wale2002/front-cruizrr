@@ -2,6 +2,8 @@ import React, { FC, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import DotIcon from "@/assets/icons/dot";
+import type { LocationPayload } from "@/api/contracts";
+import type { PinTarget } from "@/component/map/routeMap";
 
 const containerVariants = {
   hidden: {
@@ -34,9 +36,20 @@ const itemVariants = {
 interface LocationProps {
   isVisible?: boolean;
   onStateChange?: (data: { isComplete: boolean; pickup: string; dropoff: string }) => void;
+  pickupCoordinates?: LocationPayload | null;
+  dropoffCoordinates?: LocationPayload | null;
+  activePin?: PinTarget | null;
+  onPinTargetChange?: (target: PinTarget) => void;
 }
 
-const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
+const Location: FC<LocationProps> = ({
+  isVisible = true,
+  onStateChange,
+  pickupCoordinates = null,
+  dropoffCoordinates = null,
+  activePin = null,
+  onPinTargetChange,
+}) => {
   const styles = {
     container: {
       display: "flex",
@@ -48,6 +61,9 @@ const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
       display: "flex",
       alignItems: "flex-start",
       gap: 12,
+      borderRadius: 6,
+      padding: 4,
+      transition: "background-color 0.2s ease",
     },
     column: {
       display: "flex",
@@ -105,7 +121,16 @@ const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
 
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate={isVisible ? "visible" : "hidden"} exit="exit">
-      <motion.div style={{ ...styles.main, marginBottom: 25 }} variants={itemVariants}>
+      <motion.div
+        style={{
+          ...styles.main,
+          marginBottom: 17,
+          background: activePin === "dropoff" ? "rgba(255, 255, 255, 0.45)" : "transparent",
+        }}
+        variants={itemVariants}
+        onClick={() => onPinTargetChange?.("dropoff")}
+        title={dropoffCoordinates ? "Drop-off pin set" : "Select drop-off pin"}
+      >
         <Box style={styles.column}>
           <DotIcon style={{ ...styles.icon, color: "var(--yellow-300)" }} />
           <Box style={styles.line}></Box>
@@ -128,7 +153,15 @@ const Location: FC<LocationProps> = ({ isVisible = true, onStateChange }) => {
         )}
       </motion.div>
 
-      <motion.div style={styles.main} variants={itemVariants}>
+      <motion.div
+        style={{
+          ...styles.main,
+          background: activePin === "pickup" ? "rgba(255, 255, 255, 0.45)" : "transparent",
+        }}
+        variants={itemVariants}
+        onClick={() => onPinTargetChange?.("pickup")}
+        title={pickupCoordinates ? "Pickup pin set" : "Select pickup pin"}
+      >
         <DotIcon style={{ ...styles.icon, color: "var(--green-300)" }} />
 
         {isEditingPickup ? (

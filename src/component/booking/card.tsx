@@ -1,9 +1,9 @@
 import { FC, useState, useEffect } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
-import MapImage from "@/assets/map.jpg";
 import CheckIcon from "@/assets/icons/checks";
 import EditIcon from "@/assets/icons/edit";
+import RouteMap from "@/component/map/routeMap";
 import type { Booking } from "@/api/contracts";
 
 type Props = {
@@ -59,6 +59,7 @@ const Card: FC<Props> = ({ offerAccepted, setOfferAccepted, booking, onAccept, o
       borderTopLeftRadius: 12,
       borderTopRightRadius: 12,
       borderBottom: "1px dashed var(--dark-300)",
+      overflow: "hidden",
     },
     body: {
       display: "flex",
@@ -298,7 +299,13 @@ const Card: FC<Props> = ({ offerAccepted, setOfferAccepted, booking, onAccept, o
               }}
             >
               <Box style={styles.card}>
-                <img src={MapImage} alt="map" style={styles.img} />
+                <Box style={styles.img}>
+                  <RouteMap
+                    pickup={booking?.pickupCoordinates}
+                    dropoff={booking?.dropoffCoordinates}
+                    interactive={false}
+                  />
+                </Box>
 
                 <Box style={styles.body}>
                   <Text style={styles.title}>{card.title}</Text>

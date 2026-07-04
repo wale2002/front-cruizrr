@@ -59,6 +59,8 @@ export interface Booking {
   _id: string;
   pickupLocation: string;
   dropoffLocation: string;
+  pickupCoordinates?: LocationPayload | null;
+  dropoffCoordinates?: LocationPayload | null;
   pickupTime: string;
   luggageDescription?: string;
   luggageImageUrl?: string | null;
@@ -76,6 +78,10 @@ export interface DriverSummary {
   vehicleColor?: string;
   plateNumber?: string;
   rating?: number;
+  currentLocation?: {
+    type: "Point";
+    coordinates: [number, number];
+  } | null;
 }
 
 export interface Trip {
