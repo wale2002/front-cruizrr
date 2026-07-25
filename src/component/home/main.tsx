@@ -1,10 +1,12 @@
-import { FC, useRef, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { Box } from "@mantine/core";
 import { motion, AnimatePresence } from "framer-motion";
 import Activity from "./activity";
 import MapImage from "@/assets/map.jpg";
 import Logo from "@/assets/logo.svg?react";
 import Profile from "@/component/profile/main";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
 
 const containerVariants = {
   hidden: {},
@@ -41,6 +43,7 @@ const bodyVariants = {
 };
 
 const Main: FC = () => {
+  const session = useSelector((state: RootState) => state.auth.session);
   const [isOpen, setIsOpen] = useState(true);
 
   const MIN_HEIGHT = 70;
@@ -125,9 +128,17 @@ const Main: FC = () => {
   };
 
   const closeSheet = () => {
+    if (session && !session.profileComplete) return;
     setOverlayHeight(MIN_HEIGHT);
     setProfileOpen(false);
   };
+
+  useEffect(() => {
+    if (session && !session.profileComplete) {
+      setProfileOpen(true);
+      setOverlayHeight(MAX_HEIGHT);
+    }
+  }, [MAX_HEIGHT, session]);
 
   const styles = {
     container: {

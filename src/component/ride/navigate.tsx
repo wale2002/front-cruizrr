@@ -9,6 +9,7 @@ import { notifyErrorOnce } from "@/api/notify";
 import type { LocationPayload } from "@/api/contracts";
 import type { RootState } from "@/store/store";
 import type { PinTarget } from "@/component/map/routeMap";
+import { clearRideDraft, readRideDraft, updateRideDraft } from "@/utils/rideDraft";
 
 import { IconChevronLeft, IconChevronRight, IconCircleCheck } from "@tabler/icons-react";
 import MapIcon from "@/assets/icons/map";
@@ -91,6 +92,7 @@ interface NavigateProps {
   dropoffCoordinates?: LocationPayload | null;
   activePin?: PinTarget | null;
   onPinTargetChange?: (target: PinTarget) => void;
+  onCoordinatesChange?: (target: PinTarget, coordinates: LocationPayload) => void;
 }
 
 interface StepState {
@@ -128,6 +130,7 @@ const Navigate: FC<NavigateProps> = ({
   dropoffCoordinates = null,
   activePin = null,
   onPinTargetChange,
+  onCoordinatesChange,
 }) => {
   const token = useSelector((state: RootState) => state.auth.token);
   const styles = {
@@ -252,6 +255,37 @@ const Navigate: FC<NavigateProps> = ({
       height: 16,
       color: "var(--dark-100)",
     },
+    summary: {
+      width: "100%",
+      border: "1px solid var(--light-100)",
+      borderRadius: 10,
+      padding: "8px 10px",
+      marginBottom: 8,
+      background: "rgba(255, 255, 255, 0.55)",
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 8,
+    },
+    summaryItem: {
+      minWidth: 0,
+      display: "flex",
+      flexDirection: "column",
+      gap: 2,
+    },
+    summaryLabel: {
+      fontSize: 10,
+      fontWeight: 700,
+      color: "var(--dark-300)",
+      textTransform: "uppercase",
+    },
+    summaryText: {
+      fontSize: 12,
+      fontWeight: 500,
+      color: "var(--dark-200)",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    },
   } as const;
   
   const navigate = useNavigate();
@@ -278,9 +312,20 @@ const Navigate: FC<NavigateProps> = ({
     return parsed;
   });
 
-  const [pickupDate, setPickupDate] = useState<Date | null>(null);
-  const [pickupLocation, setPickupLocation] = useState("");
-  const [dropoffLocation, setDropoffLocation] = useState("");
+  const [pickupDate, setPickupDate] = useState<Date | null>(() => {
+    const stored = readRideDraft().pickupTime;
+    if (!stored) return null;
+    const date = new Date(stored);
+    return Number.isNaN(date.getTime()) || date.getTime() < Date.now()
+      ? null
+      : date;
+  });
+  const [pickupLocation, setPickupLocation] = useState(
+    () => readRideDraft().pickupLocation || "",
+  );
+  const [dropoffLocation, setDropoffLocation] = useState(
+    () => readRideDraft().dropoffLocation || "",
+  );
   const [luggageFile, setLuggageFile] = useState<File | null>(null);
   const [fareAmount, setFareAmount] = useState<number | null>(() => {
     const storedFare = Number(localStorage.getItem(STORAGE_KEYS.OFFER_AMOUNT));
@@ -368,9 +413,18 @@ const Navigate: FC<NavigateProps> = ({
     window.localStorage.removeItem(STORAGE_KEYS.ACTIVE_INDEX);
     window.localStorage.removeItem(STORAGE_KEYS.OFFER_AMOUNT);
     window.localStorage.removeItem(STORAGE_KEYS.OFFER_CONFIRMED);
+    clearRideDraft();
 
     navigate(ROUTES.ACTIVITY, { replace: true });
   }, [stepStates.ratingComplete, navigate]);
+
+  useEffect(() => {
+    updateRideDraft({
+      pickupLocation,
+      dropoffLocation,
+      pickupTime: pickupDate?.toISOString() || null,
+    });
+  }, [dropoffLocation, pickupDate, pickupLocation]);
 
   const updateStepState = useCallback(
     <K extends keyof StepState>(
@@ -441,8 +495,20 @@ const Navigate: FC<NavigateProps> = ({
       }
 
       switch (targetIndex) {
-        case 1: return stepStates.locationComplete;
-        case 2: return stepStates.scheduleComplete;
+        case 1:
+          return Boolean(
+            stepStates.locationComplete &&
+              pickupLocation.trim() &&
+              dropoffLocation.trim() &&
+              pickupCoordinates &&
+              dropoffCoordinates,
+          );
+        case 2:
+          return Boolean(
+            stepStates.scheduleComplete &&
+              pickupDate &&
+              pickupDate.getTime() >= Date.now(),
+          );
         case 3: return stepStates.uploadComplete;
         case 4:
           try {
@@ -455,7 +521,15 @@ const Navigate: FC<NavigateProps> = ({
         default: return false;
       }
     },
-    [activeIndex, stepStates],
+    [
+      activeIndex,
+      dropoffCoordinates,
+      dropoffLocation,
+      pickupCoordinates,
+      pickupDate,
+      pickupLocation,
+      stepStates,
+    ],
   );
 
   useEffect(() => {
@@ -471,8 +545,20 @@ const Navigate: FC<NavigateProps> = ({
     if (activeIndex === null) return false;
 
     switch (activeIndex) {
-      case 0: return stepStates.locationComplete;
-      case 1: return stepStates.scheduleComplete;
+      case 0:
+        return Boolean(
+          stepStates.locationComplete &&
+            pickupLocation.trim() &&
+            dropoffLocation.trim() &&
+            pickupCoordinates &&
+            dropoffCoordinates,
+        );
+      case 1:
+        return Boolean(
+          stepStates.scheduleComplete &&
+            pickupDate &&
+            pickupDate.getTime() >= Date.now(),
+        );
       case 2: return stepStates.uploadComplete;
       case 3: return stepStates.offerComplete;
       case 4: return stepStates.rideArrived;
@@ -487,6 +573,16 @@ const Navigate: FC<NavigateProps> = ({
 
     if (activeIndex === 3) {
       if (!token || fareAmount === null) return;
+      if (!pickupCoordinates || !dropoffCoordinates) {
+        notifyErrorOnce(
+          new Error("Select pickup and drop-off locations from suggestions or set both map pins."),
+        );
+        return;
+      }
+      if (!pickupDate || pickupDate.getTime() < Date.now()) {
+        notifyErrorOnce(new Error("Select a future pickup date and time."));
+        return;
+      }
 
       setSavingBooking(true);
       try {
@@ -499,7 +595,7 @@ const Navigate: FC<NavigateProps> = ({
             dropoffLocation,
             pickupCoordinates,
             dropoffCoordinates,
-            pickupTime: (pickupDate || new Date()).toISOString(),
+            pickupTime: pickupDate.toISOString(),
             fareAmount,
             luggageDescription: luggageFile ? "Luggage image attached" : "",
             luggageImageUrl,
@@ -578,10 +674,20 @@ const Navigate: FC<NavigateProps> = ({
     () => [
       <Location
         key="location"
+        pickup={pickupLocation}
+        dropoff={dropoffLocation}
         pickupCoordinates={pickupCoordinates}
         dropoffCoordinates={dropoffCoordinates}
         activePin={activePin}
         onPinTargetChange={onPinTargetChange}
+        onLocationChange={(target, value) => {
+          if (target === "pickup") {
+            setPickupLocation(value);
+          } else {
+            setDropoffLocation(value);
+          }
+        }}
+        onCoordinatesChange={onCoordinatesChange}
         onStateChange={({ isComplete, pickup, dropoff }) => {
           setPickupLocation(pickup);
           setDropoffLocation(dropoff);
@@ -647,10 +753,13 @@ const Navigate: FC<NavigateProps> = ({
     ],
     [
       pickupDate,
+      pickupLocation,
       pickupCoordinates,
+      dropoffLocation,
       dropoffCoordinates,
       activePin,
       onPinTargetChange,
+      onCoordinatesChange,
       updateOfferState,
       updateStepState,
     ],
@@ -693,6 +802,19 @@ const Navigate: FC<NavigateProps> = ({
 
         {activeIndex !== null && (
           <motion.div key={activeIndex} style={styles.content} variants={contentVariants} initial="hidden" animate="visible" exit="exit">
+            {activeIndex > 0 && (
+              <Box style={styles.summary}>
+                <Box style={styles.summaryItem}>
+                  <Box style={styles.summaryLabel}>Pickup</Box>
+                  <Box style={styles.summaryText}>{pickupLocation || "Not selected"}</Box>
+                </Box>
+                <Box style={styles.summaryItem}>
+                  <Box style={styles.summaryLabel}>Drop-off</Box>
+                  <Box style={styles.summaryText}>{dropoffLocation || "Not selected"}</Box>
+                </Box>
+              </Box>
+            )}
+
             <motion.div style={styles.contentBox}>{contentComponents[activeIndex]}</motion.div>
 
             <motion.div

@@ -89,7 +89,8 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
   const [isDriverOpen, setIsDriverOpen] = useState(false); 
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [gender, setGender] = useState("");
@@ -105,7 +106,8 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
 
   useEffect(() => {
     if (!session) return;
-    setName(`${session.firstName} ${session.lastName}`.trim());
+    setFirstName(session.firstName || "");
+    setLastName(session.lastName || "");
     setEmail(session.email);
     setPhone(session.phone);
     setUniversity(session.university);
@@ -139,9 +141,7 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
     if (isSavingProfile) return;
     if (!token) return navigate(ROUTES.LOGIN, { replace: true });
 
-    const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
-    const lastName = lastNameParts.join(" ");
-    if (!firstName || !lastName || !phone.trim()) {
+    if (!firstName.trim() || !lastName.trim() || !phone.trim()) {
       notifications.show({
         color: "red",
         message: "Enter your first name, last name and phone number.",
@@ -153,8 +153,8 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
     try {
       const response = await authService.updateProfile(
         {
-          firstName,
-          lastName,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
           phone: phone.trim(),
           university: university.trim(),
           gender,
@@ -616,7 +616,9 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
           </motion.div>
 
           <motion.div style={styles.titles} variants={itemVariants}>
-            <Text style={styles.title}>{name || "Complete your profile"}</Text>
+            <Text style={styles.title}>
+              {`${firstName} ${lastName}`.trim() || "Complete your profile"}
+            </Text>
             <Text style={styles.subtitle}>@{email.split("@")[0] || "cruza"}</Text>
           </motion.div>
         </Box>
@@ -628,16 +630,31 @@ const Profile: FC<ProfileProps> = ({ isVisible = true }) => {
             <motion.div style={styles.wrappers} variants={itemVariants}>
               <Box style={styles.wrapper}>
                 <Box style={styles.row}>
-                  <Text style={styles.label}>Name</Text>
+                  <Text style={styles.label}>First name</Text>
                   {isEditing ? (
                     <input
-                      value={name}
-                      onChange={(e) => setName(e.currentTarget.value)}
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.currentTarget.value)}
                       style={styles.input}
+                      placeholder="Christopher"
                       autoFocus
                     />
                   ) : (
-                    <Text style={styles.value}>{name}</Text>
+                    <Text style={styles.value}>{firstName}</Text>
+                  )}
+                </Box>
+
+                <Box style={styles.row}>
+                  <Text style={styles.label}>Last name</Text>
+                  {isEditing ? (
+                    <input
+                      value={lastName}
+                      onChange={(e) => setLastName(e.currentTarget.value)}
+                      style={styles.input}
+                      placeholder="Hammer"
+                    />
+                  ) : (
+                    <Text style={styles.value}>{lastName}</Text>
                   )}
                 </Box>
 

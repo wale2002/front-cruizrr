@@ -1,8 +1,9 @@
-import React, { FC, useState } from "react";
+import React, { FC, useEffect, useState } from "react";
 import { Box, Text } from "@mantine/core";
 import { motion } from "framer-motion";
 import DotIcon from "@/assets/icons/dot";
 import type { LocationPayload } from "@/api/contracts";
+import { searchLocations, type LocationSuggestion } from "@/api/locationSearch";
 import type { PinTarget } from "@/component/map/routeMap";
 
 const containerVariants = {
@@ -33,9 +34,19 @@ const itemVariants = {
   },
 };
 
+const isAbortError = (error: unknown) =>
+  error instanceof DOMException && error.name === "AbortError";
+
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
 interface LocationProps {
   isVisible?: boolean;
   onStateChange?: (data: { isComplete: boolean; pickup: string; dropoff: string }) => void;
+  pickup?: string;
+  dropoff?: string;
+  onLocationChange?: (target: PinTarget, value: string) => void;
+  onCoordinatesChange?: (target: PinTarget, coordinates: LocationPayload) => void;
   pickupCoordinates?: LocationPayload | null;
   dropoffCoordinates?: LocationPayload | null;
   activePin?: PinTarget | null;
@@ -45,6 +56,10 @@ interface LocationProps {
 const Location: FC<LocationProps> = ({
   isVisible = true,
   onStateChange,
+  pickup = "",
+  dropoff = "",
+  onLocationChange,
+  onCoordinatesChange,
   pickupCoordinates = null,
   dropoffCoordinates = null,
   activePin = null,
@@ -106,18 +121,173 @@ const Location: FC<LocationProps> = ({
       color: "var(--dark-200)",
       padding: 0,
     },
+    field: {
+      position: "relative",
+      flex: 1,
+      minWidth: 0,
+    },
+    suggestions: {
+      position: "absolute",
+      top: "calc(100% + 8px)",
+      left: 0,
+      right: 0,
+      zIndex: 20,
+      display: "flex",
+      flexDirection: "column",
+      gap: 4,
+      padding: 6,
+      borderRadius: 8,
+      background: "rgba(255, 255, 255, 0.96)",
+      border: "1px solid var(--light-100)",
+      boxShadow: "0 12px 30px rgba(0, 0, 0, 0.08)",
+    },
+    suggestion: {
+      padding: "6px 8px",
+      borderRadius: 6,
+      fontSize: 12,
+      fontWeight: 500,
+      color: "var(--dark-200)",
+      cursor: "pointer",
+    },
+    hint: {
+      fontSize: 11,
+      fontWeight: 500,
+      color: "var(--dark-300)",
+      padding: "3px 2px",
+    },
   } as const;
 
   const [isEditingDropoff, setIsEditingDropoff] = useState(false);
-  const [dropoff, setDropoff] = useState("");
   const [isEditingPickup, setIsEditingPickup] = useState(false);
-  const [pickup, setPickup] = useState("");
+  const [pickupSuggestions, setPickupSuggestions] = useState<LocationSuggestion[]>([]);
+  const [dropoffSuggestions, setDropoffSuggestions] = useState<LocationSuggestion[]>([]);
+  const [searchingPickup, setSearchingPickup] = useState(false);
+  const [searchingDropoff, setSearchingDropoff] = useState(false);
+  const [pickupSearchError, setPickupSearchError] = useState("");
+  const [dropoffSearchError, setDropoffSearchError] = useState("");
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (onStateChange) {
-      onStateChange({ isComplete: !!dropoff && !!pickup, pickup, dropoff });
+      onStateChange({
+        isComplete: Boolean(
+          dropoff &&
+            pickup &&
+            pickupCoordinates &&
+            dropoffCoordinates,
+        ),
+        pickup,
+        dropoff,
+      });
     }
-  }, [dropoff, pickup, onStateChange]);
+  }, [dropoff, dropoffCoordinates, pickup, pickupCoordinates, onStateChange]);
+
+  useEffect(() => {
+    if (!isEditingPickup || pickup.trim().length < 3) {
+      setPickupSuggestions([]);
+      setPickupSearchError("");
+      setSearchingPickup(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      setSearchingPickup(true);
+      searchLocations(pickup, controller.signal)
+        .then((results) => {
+          setPickupSuggestions(results);
+          setPickupSearchError("");
+        })
+        .catch((error) => {
+          if (!isAbortError(error)) {
+            setPickupSuggestions([]);
+            setPickupSearchError(errorMessage(error, "Location search failed."));
+          }
+        })
+        .finally(() => setSearchingPickup(false));
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [isEditingPickup, pickup]);
+
+  useEffect(() => {
+    if (!isEditingDropoff || dropoff.trim().length < 3) {
+      setDropoffSuggestions([]);
+      setDropoffSearchError("");
+      setSearchingDropoff(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      setSearchingDropoff(true);
+      searchLocations(dropoff, controller.signal)
+        .then((results) => {
+          setDropoffSuggestions(results);
+          setDropoffSearchError("");
+        })
+        .catch((error) => {
+          if (!isAbortError(error)) {
+            setDropoffSuggestions([]);
+            setDropoffSearchError(errorMessage(error, "Location search failed."));
+          }
+        })
+        .finally(() => setSearchingDropoff(false));
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [dropoff, isEditingDropoff]);
+
+  const chooseSuggestion = (target: PinTarget, suggestion: LocationSuggestion) => {
+    onLocationChange?.(target, suggestion.label);
+    onCoordinatesChange?.(target, suggestion.coordinates);
+    onPinTargetChange?.(target === "pickup" ? "dropoff" : "pickup");
+    if (target === "pickup") {
+      setIsEditingPickup(false);
+      setPickupSuggestions([]);
+    } else {
+      setIsEditingDropoff(false);
+      setDropoffSuggestions([]);
+    }
+  };
+
+  const renderSuggestions = (
+    target: PinTarget,
+    suggestions: LocationSuggestion[],
+    searching: boolean,
+    error: string,
+  ) => {
+    const query = target === "pickup" ? pickup : dropoff;
+    if (query.trim().length < 3) return null;
+
+    return (
+      <Box style={styles.suggestions}>
+        {searching && <Text style={styles.hint}>Searching locations...</Text>}
+        {!searching && error && <Text style={styles.hint}>{error}</Text>}
+        {!searching && !error && !suggestions.length && (
+          <Text style={styles.hint}>No matching locations found.</Text>
+        )}
+        {!searching &&
+          suggestions.map((suggestion) => (
+            <Box
+              key={`${target}-${suggestion.id}`}
+              style={styles.suggestion}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                chooseSuggestion(target, suggestion);
+              }}
+            >
+              {suggestion.label}
+            </Box>
+          ))}
+      </Box>
+    );
+  };
 
   return (
     <motion.div style={styles.container} variants={containerVariants} initial="hidden" animate={isVisible ? "visible" : "hidden"} exit="exit">
@@ -136,21 +306,33 @@ const Location: FC<LocationProps> = ({
           <Box style={styles.line}></Box>
         </Box>
 
-        {isEditingDropoff ? (
-          <input
-            style={styles.input}
-            value={dropoff}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDropoff(event.currentTarget.value)}
-            onBlur={() => setIsEditingDropoff(false)}
-            onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === "Enter") { setIsEditingDropoff(false); }}}
-            placeholder="Enter dropoff location"
-            autoFocus
-          />
-        ) : (
-          <Text style={styles.text} onClick={() => setIsEditingDropoff(true)}>
-            {dropoff || "Enter dropoff location"}
-          </Text>
-        )}
+        <Box style={styles.field}>
+          {isEditingDropoff ? (
+            <>
+              <input
+                style={styles.input}
+                value={dropoff}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  onLocationChange?.("dropoff", event.currentTarget.value)
+                }
+                onBlur={() => window.setTimeout(() => setIsEditingDropoff(false), 120)}
+                onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === "Enter") { setIsEditingDropoff(false); }}}
+                placeholder="Enter dropoff location"
+                autoFocus
+              />
+              {renderSuggestions(
+                "dropoff",
+                dropoffSuggestions,
+                searchingDropoff,
+                dropoffSearchError,
+              )}
+            </>
+          ) : (
+            <Text style={styles.text} onClick={() => setIsEditingDropoff(true)}>
+              {dropoff || "Enter dropoff location"}
+            </Text>
+          )}
+        </Box>
       </motion.div>
 
       <motion.div
@@ -164,21 +346,33 @@ const Location: FC<LocationProps> = ({
       >
         <DotIcon style={{ ...styles.icon, color: "var(--green-300)" }} />
 
-        {isEditingPickup ? (
-          <input
-            style={styles.input}
-            value={pickup}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => setPickup(event.currentTarget.value)}
-            onBlur={() => setIsEditingPickup(false)}
-            onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === "Enter") { setIsEditingPickup(false); }}}
-            placeholder="Enter pickup location"
-            autoFocus
-          />
-        ) : (
-          <Text style={styles.text} onClick={() => setIsEditingPickup(true)}>
-            {pickup || "Enter pickup location"}
-          </Text>
-        )}
+        <Box style={styles.field}>
+          {isEditingPickup ? (
+            <>
+              <input
+                style={styles.input}
+                value={pickup}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  onLocationChange?.("pickup", event.currentTarget.value)
+                }
+                onBlur={() => window.setTimeout(() => setIsEditingPickup(false), 120)}
+                onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === "Enter") { setIsEditingPickup(false); }}}
+                placeholder="Enter pickup location"
+                autoFocus
+              />
+              {renderSuggestions(
+                "pickup",
+                pickupSuggestions,
+                searchingPickup,
+                pickupSearchError,
+              )}
+            </>
+          ) : (
+            <Text style={styles.text} onClick={() => setIsEditingPickup(true)}>
+              {pickup || "Enter pickup location"}
+            </Text>
+          )}
+        </Box>
       </motion.div>
     </motion.div>
   );

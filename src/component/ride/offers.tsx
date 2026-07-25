@@ -262,6 +262,44 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
       height: 12,
       color: "var(--dark-200)",
     },
+    stateBox: {
+      width: "100%",
+      borderRadius: 12,
+      backgroundColor: "var(--light-100)",
+      border: "1px dashed var(--dark-300)",
+      padding: 2,
+    },
+    stateInner: {
+      width: "100%",
+      borderRadius: 10,
+      backgroundColor: "var(--light-200)",
+      padding: "16px 14px",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "flex-start",
+      gap: 8,
+    },
+    stateTitle: {
+      fontSize: 14,
+      fontWeight: 600,
+      color: "var(--dark-100)",
+    },
+    stateText: {
+      fontSize: 12,
+      fontWeight: 500,
+      color: "var(--dark-200)",
+    },
+    action: {
+      padding: "4px 10px",
+      borderRadius: 8,
+      backgroundColor: "var(--light-100)",
+      border: "1px solid var(--light-100)",
+      fontSize: 12,
+      fontWeight: 600,
+      color: "var(--dark-200)",
+      cursor: "pointer",
+      width: "fit-content",
+    },
   } as const;
 
   const navigate = useNavigate();
@@ -279,17 +317,23 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
     status: ActivityStatus;
   }
 
-  const [activities, setActivities] = useState<Activity[]>([
-    { id: "preview-1", image: ProfileImg, name: "Waiting for drivers", car: "New offers will appear here", rating: "-", money: "-", time: "-", status: null },
-  ]);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "empty" | "error">("loading");
+  const [errorMessage, setErrorMessage] = useState("");
   const [selectingBidId, setSelectingBidId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const bookingId = localStorage.getItem("cruizr.bookingId");
-    if (!token || !bookingId) return;
+    if (!token || !bookingId) {
+      setLoadState("error");
+      setErrorMessage("No booking request was found. Start the ride request again.");
+      return;
+    }
 
     let active = true;
     const loadBids = () => {
+      setLoadState((current) => current === "ready" ? current : "loading");
       Promise.all([
         bookingService.bids(bookingId, token),
         bookingService.status(bookingId, token),
@@ -308,9 +352,8 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
             : [];
 
         if (!selectableTrips.length) {
-          setActivities([
-            { id: "preview-1", image: ProfileImg, name: "Waiting for drivers", car: "New offers will appear here", rating: "-", money: "-", time: "-", status: null },
-          ]);
+          setActivities([]);
+          setLoadState("empty");
           return;
         }
         setActivities(
@@ -328,7 +371,15 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
             };
           }),
         );
-      }).catch(notifyErrorOnce);
+        setLoadState("ready");
+        setErrorMessage("");
+      }).catch((error) => {
+        if (!active) return;
+        notifyErrorOnce(error);
+        setActivities([]);
+        setLoadState("error");
+        setErrorMessage(error instanceof Error ? error.message : "Driver offers could not be loaded.");
+      });
     };
 
     loadBids();
@@ -337,10 +388,10 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
       active = false;
       window.clearInterval(interval);
     };
-  }, [navigate, token]);
+  }, [navigate, reloadKey, token]);
 
   const handleStatus = async (id: string, status: "confirmed" | "rejected") => {
-    if (id === "preview-1" || selectingBidId) return;
+    if (selectingBidId) return;
 
     if (status === "confirmed") {
       if (!token) return;
@@ -397,7 +448,11 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
       localStorage.setItem("rideStepStates", JSON.stringify(stored));
 
       setTimeout(() => {
-        setActivities((prev) => prev.filter((item) => item.id !== id));
+        setActivities((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          if (!next.length) setLoadState("empty");
+          return next;
+        });
         // navigate back to the ride view and let the navigator pick up the active index
         navigate(ROUTES.RIDE);
       }, 600);
@@ -437,8 +492,40 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
 
       <motion.div style={styles.body} variants={itemVariants}>
         <Box style={styles.column}>
-          <AnimatePresence>
-            {activities.map((item) => {
+          {loadState !== "ready" ? (
+            <motion.div variants={cardVariants} initial="hidden" animate="visible" exit="exit" style={styles.stateBox}>
+              <Box style={styles.stateInner}>
+                <Text style={styles.stateTitle}>
+                  {loadState === "loading"
+                    ? "Searching for drivers"
+                    : loadState === "empty"
+                      ? "No drivers available yet"
+                      : "Driver offers unavailable"}
+                </Text>
+                <Text style={styles.stateText}>
+                  {loadState === "loading"
+                    ? "New offers will appear here as drivers respond."
+                    : loadState === "empty"
+                      ? "We will keep checking. You can go back to edit the trip if needed."
+                      : errorMessage}
+                </Text>
+                {loadState === "error" && (
+                  <Box
+                    style={styles.action}
+                    onClick={() => {
+                      setLoadState("loading");
+                      setErrorMessage("");
+                      setReloadKey((value) => value + 1);
+                    }}
+                  >
+                    Retry
+                  </Box>
+                )}
+              </Box>
+            </motion.div>
+          ) : (
+            <AnimatePresence>
+              {activities.map((item) => {
               return (
                 <motion.div key={item.id} variants={cardVariants} initial="hidden" animate="visible" exit="exit" style={styles.cards}>
                   <Box style={styles.card}>
@@ -506,8 +593,9 @@ const Offers: FC<OffersProps> = ({ isVisible = true, onClose }) => {
                   </Box>
                 </motion.div>
               );
-            })}
-          </AnimatePresence>
+              })}
+            </AnimatePresence>
+          )}
         </Box>
       </motion.div>
     </motion.div>

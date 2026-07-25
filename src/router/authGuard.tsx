@@ -57,6 +57,17 @@ const AuthGuard = () => {
 
   if (!token) return <Navigate to={ROUTES.LOGIN} replace state={{ from: location }} />;
 
+  const profileRequiredRoutes = [
+    ROUTES.ACTIVITY,
+    ROUTES.RIDE,
+    ROUTES.RIDE_SUCCESS,
+    ROUTES.OFFERS,
+    ROUTES.CHAT,
+  ];
+  if (profileRequiredRoutes.includes(location.pathname) && session && !session.profileComplete) {
+    return <Navigate to={ROUTES.HOME} replace />;
+  }
+
   const driverOnlyRoutes = [ROUTES.DRIVER, ROUTES.BOOKING];
   if (driverOnlyRoutes.includes(location.pathname) && session && !session.profileComplete) {
     return <Navigate to={ROUTES.HOME} replace />;

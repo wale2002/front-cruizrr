@@ -63,19 +63,28 @@ const Schedule: FC<ScheduleProps> = ({ isVisible = true, pickupDate: externalPic
       padding: 0,
       textAlign: "center",
     },
+    error: {
+      fontSize: 12,
+      fontWeight: 500,
+      color: "var(--red-300)",
+      textAlign: "center",
+    },
   } as const;
 
   const [showPicker, setShowPicker] = useState(false);
+  const [error, setError] = useState("");
   const pickupDate = externalPickupDate;
 
   useEffect(() => {
     if (onStateChange) {
-      onStateChange(!!pickupDate);
+      onStateChange(Boolean(pickupDate && pickupDate.getTime() >= Date.now()));
     }
   }, [pickupDate, onStateChange]);
 
   const formatPickupDate = (value: Date | null) => {
-    const date = value ?? new Date(); 
+    if (!value) return "Select pickup time";
+
+    const date = value;
 
     try {
       const formatted =
@@ -101,6 +110,11 @@ const Schedule: FC<ScheduleProps> = ({ isVisible = true, pickupDate: externalPic
       const date = new Date(value);
 
       if (!isNaN(date.getTime())) {
+        if (date.getTime() < Date.now()) {
+          setError("Choose a future pickup time.");
+          return;
+        }
+        setError("");
         if (onPickupDateChange) { onPickupDateChange(date) }
       }
 
@@ -119,6 +133,7 @@ const Schedule: FC<ScheduleProps> = ({ isVisible = true, pickupDate: externalPic
           <Box style={styles.time} onClick={() => setShowPicker(true)}>
             {formatPickupDate(pickupDate)}
           </Box>
+          {error && <Text style={styles.error}>{error}</Text>}
         </Box>
       )}
     </motion.div>

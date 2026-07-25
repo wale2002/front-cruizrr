@@ -13,6 +13,7 @@ import {
   markRidePaymentConfirmed,
   PAYMENT_REFERENCE_KEY,
 } from "@/utils/ridePayment";
+import { clearRideDraft, readRideDraft, updateRideDraft } from "@/utils/rideDraft";
 
 const containerVariants = {
   hidden: {},
@@ -154,23 +155,44 @@ const Main: FC = () => {
 
   const [isOpen, setIsOpen] = useState(true);
   const [rideStarted, setRideStarted] = useState(false);
-  const [pickupCoordinates, setPickupCoordinates] = useState<LocationPayload | null>(null);
-  const [dropoffCoordinates, setDropoffCoordinates] = useState<LocationPayload | null>(null);
+  const [pickupCoordinates, setPickupCoordinates] = useState<LocationPayload | null>(
+    () => readRideDraft().pickupCoordinates || null,
+  );
+  const [dropoffCoordinates, setDropoffCoordinates] = useState<LocationPayload | null>(
+    () => readRideDraft().dropoffCoordinates || null,
+  );
   const [driverCoordinates, setDriverCoordinates] = useState<LocationPayload | null>(null);
   const [activePin, setActivePin] = useState<PinTarget>("pickup");
 
   useEffect(() => {
     navigator.geolocation?.getCurrentPosition(
       ({ coords }) => {
-        setPickupCoordinates((current) =>
-          current || { latitude: coords.latitude, longitude: coords.longitude },
-        );
+        setPickupCoordinates((current) => {
+          if (current) return current;
+          const coordinates = {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+          };
+          updateRideDraft({ pickupCoordinates: coordinates });
+          return coordinates;
+        });
         setActivePin("dropoff");
       },
       () => undefined,
       { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 },
     );
   }, []);
+
+  const updateCoordinates = (target: PinTarget, coordinates: LocationPayload) => {
+    if (target === "pickup") {
+      setPickupCoordinates(coordinates);
+      updateRideDraft({ pickupCoordinates: coordinates });
+      setActivePin("dropoff");
+    } else {
+      setDropoffCoordinates(coordinates);
+      updateRideDraft({ dropoffCoordinates: coordinates });
+    }
+  };
 
   useEffect(() => {
     try {
@@ -306,12 +328,7 @@ const Main: FC = () => {
           driver={driverCoordinates}
           activePin={activePin}
           onMapClick={(coordinates) => {
-            if (activePin === "pickup") {
-              setPickupCoordinates(coordinates);
-              setActivePin("dropoff");
-            } else {
-              setDropoffCoordinates(coordinates);
-            }
+            updateCoordinates(activePin, coordinates);
           }}
         />
       </Box>
@@ -333,6 +350,7 @@ const Main: FC = () => {
                 window.localStorage.removeItem("rideActiveIndex");
                 window.localStorage.removeItem("rideOfferAmount");
                 window.localStorage.removeItem("rideOfferConfirmed");
+                clearRideDraft();
               } catch { /* empty */ }
               navigate(ROUTES.HOME);
             }}
@@ -350,6 +368,7 @@ const Main: FC = () => {
               dropoffCoordinates={dropoffCoordinates}
               activePin={activePin}
               onPinTargetChange={setActivePin}
+              onCoordinatesChange={updateCoordinates}
             />
           </Box>
         </motion.div>
