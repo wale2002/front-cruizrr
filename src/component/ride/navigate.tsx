@@ -141,6 +141,8 @@ const Navigate: FC<NavigateProps> = ({
     },
     middle: {
       width: "100%",
+      position: "relative",
+      zIndex: 10,
       border: "1px solid var(--light-100)",
       borderRadius: 12,
       padding: 2,

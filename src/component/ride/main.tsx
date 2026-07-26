@@ -126,11 +126,13 @@ const Main: FC = () => {
       bottom: 0,
       left: 0,
       right: 0,
-      padding: 15,
+      padding: "clamp(8px, 2vw, 15px)",
       zIndex: 10,
       display: "flex",
       flexDirection: "column",
-      minHeight: "calc(var(--vh) * 33)",
+      minHeight: "clamp(220px, calc(var(--vh) * 33), 360px)",
+      maxHeight: "calc(100% - 56px)",
+      overflow: "visible",
       pointerEvents: "auto",
     },
     blurOverlay: {
@@ -145,9 +147,11 @@ const Main: FC = () => {
     },
     content: {
       position: "relative",
-      zIndex: 1,
+      zIndex: 30,
       width: "100%",
       flex: 1,
+      minHeight: 0,
+      overflow: "visible",
     },
   } as const;
 
